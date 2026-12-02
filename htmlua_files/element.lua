@@ -12,7 +12,7 @@ local COMMON_FIELDS = {
 
 -- Extra fields accepted by the inputs
 local INPUT_FIELDS = {
-    "inputType", "regex", "placeholder", "maxLength", "onEnter", "onChange",
+    "inputType", "pattern", "maxLength", "onEnter", "onChange",
 }
 
 -- Describe every element's types. For each type : 
@@ -130,8 +130,7 @@ local function buildProperties(parent, data, typeData)
         elseif inputType ~= nil then
             return nil, ("inputType: unknown type '%s'"):format(tostring(inputType))
         end
-        properties.pattern = Element._optional(data.regex)
-        properties.placeholder = Element._optional(data.placeholder)
+        properties.pattern = Element._optional(data.pattern)
         properties.maxLength = data.maxLength
     end
 
