@@ -158,10 +158,9 @@ So you might want to define it.
 |`label`| A simple text element|
 |`button`| A button, blue by default|
 |`input`|A text field|
-|`formInput`|A text field belonging to a form|
 |`confirmFormButton`|A button that submits its form, green by default|
 
-`input` and `formInput` also accept the following fields:
+`input` also accept the following fields:
 
 |Field|Description|
 |---|---|
@@ -222,7 +221,7 @@ All functions must be added before `build`, which fails if the template uses an 
 
 ## Forms
 
-A form collect values from its `formInputs` elements, verify them, and then runs an action.
+A form collect values from its `inputs` elements, verify them, and then runs an action.
 
 |Field|Description|
 |---|---|
@@ -230,7 +229,7 @@ A form collect values from its `formInputs` elements, verify them, and then runs
 |`onConfirm`| Action to run if the form is accepted|
 |`messageLabel`|Name of an element of the form used to displays messages, mainly when the values are refused|
 
-The form is submitted when the user clicks a `confirmFormButton` or presses Enter in a `formInput`.
+The form is submitted when the user clicks a `confirmFormButton` or presses Enter in a `input` inside the form.
 
 Both of these types must be placed inside a form.
 
@@ -262,7 +261,7 @@ Both of these types must be placed inside a form.
                         },
                         {
                             name = "nameLoginInput",
-                            type = "formInput",
+                            type = "input",
                             inputType = "",
                             pattern = "",
                             text = "",
@@ -277,7 +276,7 @@ Both of these types must be placed inside a form.
                         },
                         {
                             name = "passwordLoginInput",
-                            type = "formInput",
+                            type = "input",
                             inputType = "password",
                             pattern = "",
                             text = "",
@@ -358,7 +357,7 @@ end
 manager:run()
 ```
 
-`confirmFunction` receives `manager`, `form`, `values`, then the arguments written in the template. `value` is a table with the text of each `formInput` inside the form indexed by the inputs names.
+`confirmFunction` receives `manager`, `form`, `values`, then the arguments written in the template. `value` is a table with the text of each `input` inside the form indexed by the inputs names.
 
 It must return :
 - `true` to validate the form.

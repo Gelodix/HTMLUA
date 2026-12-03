@@ -23,7 +23,7 @@
                         },
                         {
                             name = "nameLoginInput",
-                            type = "formInput",
+                            type = "input",
                             inputType = "",
                             pattern = "",
                             text = "",
@@ -38,7 +38,7 @@
                         },
                         {
                             name = "passwordLoginInput",
-                            type = "formInput",
+                            type = "input",
                             inputType = "password",
                             pattern = "",
                             text = "",

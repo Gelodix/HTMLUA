@@ -31,8 +31,7 @@ local TEXT_VALUE = {
 Element.TYPES = {
     label             = {add = "addLabel"},
     button            = {add = "addButton", defaults = {background = "blue"}},
-    input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE},
-    formInput         = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input"},
+    input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input"},
     confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm"},
 }
 
@@ -211,7 +210,7 @@ local function bindEvents(self, data, typeData, manager)
 end
 
 
---- Attach a formInput or confirmFormButton to its form
+--- Attach a input or confirmFormButton to its form
 --- @param self Element The element under construction
 --- @param typeData table TYPES entries corresponding to data.type
 --- @param form table|nil The parent form
@@ -220,6 +219,7 @@ end
 --- @return string|nil message Message if the element is out of the form, without name or in duplicate
 local function joinForm(self, typeData, form, bound)
     if not form then
+        if typeData.formRole == "input" then return true end
         return nil, "must be inside a form"
     end
 
