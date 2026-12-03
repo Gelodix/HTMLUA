@@ -15,23 +15,42 @@ local INPUT_FIELDS = {
     "inputType", "pattern", "maxLength", "onEnter", "onChange", "inForm",
 }
 
+-- Extra fields accepted by the checkboxes
+local CHECKBOX_FIELDS = {
+    "checked", "onChange", "inForm"
+}
+
 -- getter and setter for text inputs
 local TEXT_VALUE = {
     get = function(basaltElement) return basaltElement:getText() end,
     set = function(basaltElement, value) basaltElement:setText(value == nil and "" or tostring(value)) end,
 }
 
+--getter and setter for checkboxes
+local CHECKBOX_VALUE = {
+    get = function(basaltElement) return basaltElement.checked end,
+    set = function(basaltElement, value)
+        if value ~= nil and type(value) ~= "boolean" then
+            error("a checkbox value must be a boolean", 3)
+        end
+        basaltElement.checked = value == true
+    end,
+}
+
 -- Describe every element's types. For each type : 
---   add        Basalt function to create the element
---   defaults   default values for properties
---   fields     fields from the template exclusively used by this type
---   events     accepted events, in addition of onClick
---   fill       without 'size', take the size of the parent
---   formRole   role in the parent form    
+--   add            Basalt function to create the element
+--   defaults       default values for properties
+--   fields         fields from the template exclusively used by this type
+--   events         accepted events, in addition of onClick
+--   fill           without 'size', take the size of the parent
+--   value          gives the getter and setter for that element type
+--   formRole       role in the parent form    
+--   submitOnEnter  Define if the element can submit the form with an Enter event
 Element.TYPES = {
     label             = {add = "addLabel"},
     button            = {add = "addButton", defaults = {background = "blue"}},
-    input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input"},
+    input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input", submitOnEnter = true},
+    checkbox          = {add = "addCheckbox", fields = CHECKBOX_FIELDS, events = {"onChange"}, value = CHECKBOX_VALUE, formRole = "input"},
     confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm"},
 }
 
@@ -139,6 +158,13 @@ local function buildProperties(parent, data, typeData)
         properties.maxLength = data.maxLength
     end
 
+    if typeData.add == "addCheckbox" then
+        if data.checked ~= nil and type(data.checked) ~= "boolean" then
+            return nil, "checked: boolean expected"
+        end
+        properties.checked = data.checked
+    end
+
     return properties
 end
 
@@ -233,7 +259,7 @@ local function joinForm(self, typeData, form, bound)
             end
         end
         form.inputs[#form.inputs + 1] = self
-        if not bound.onEnter then
+        if typeData.submitOnEnter and not bound.onEnter then
             self.basaltElement:onEnter(function() form:confirm() end)
         end
     elseif not bound.onClick then
