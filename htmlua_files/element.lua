@@ -22,18 +22,18 @@ local CHECKBOX_FIELDS = {
 
 -- getter and setter for text inputs
 local TEXT_VALUE = {
-    get = function(basaltElement) return basaltElement:getText() end,
-    set = function(basaltElement, value) basaltElement:setText(value == nil and "" or tostring(value)) end,
+    get = function(element) return element.basaltElement:getText() end,
+    set = function(element, value) element.basaltElement:setText(value == nil and "" or tostring(value)) end,
 }
 
 --getter and setter for checkboxes
 local CHECKBOX_VALUE = {
-    get = function(basaltElement) return basaltElement.checked end,
-    set = function(basaltElement, value)
+    get = function(element) return element.basaltElement.checked end,
+    set = function(element, value)
         if value ~= nil and type(value) ~= "boolean" then
             error("a checkbox value must be a boolean", 3)
         end
-        basaltElement.checked = value == true
+        element.basaltElement.checked = value == true
     end,
 }
 
@@ -154,7 +154,7 @@ local function buildProperties(parent, data, typeData)
         elseif inputType ~= nil then
             return nil, ("inputType: unknown type '%s'"):format(tostring(inputType))
         end
-        properties.pattern = Element._optional(data.pattern)
+        properties.pattern = Element._optional(data.pattern) or typeData.pattern
         properties.maxLength = data.maxLength
     end
 
@@ -373,7 +373,7 @@ function Element:getValue()
     if not self.valueAccess then
         error(("Element:getValue: %s has no value"):format(Element._describe(self)), 2)
     end
-    return self.valueAccess.get(self.basaltElement)
+    return self.valueAccess.get(self)
 end
 
 --- Set the value of an input
@@ -382,7 +382,7 @@ function Element:setValue(value)
     if not self.valueAccess then
         error(("Element:setValue: %s has no value"):format(Element._describe(self)), 2)
     end
-    self.valueAccess.set(self.basaltElement, value)
+    self.valueAccess.set(self, value)
 end
 
 return Element
