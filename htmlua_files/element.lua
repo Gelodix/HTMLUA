@@ -20,13 +20,18 @@ local CHECKBOX_FIELDS = {
     "checked", "onChange", "inForm"
 }
 
+-- Extra fields accepted by the number inputs
+local NUMBER_FIELDS = {
+    "decimals", "maxLength", "onEnter", "onChange", "inForm"
+}
+
 -- getter and setter for text inputs
 local TEXT_VALUE = {
     get = function(element) return element.basaltElement:getText() end,
     set = function(element, value) element.basaltElement:setText(value == nil and "" or tostring(value)) end,
 }
 
---getter and setter for checkboxes
+-- getter and setter for checkboxes
 local CHECKBOX_VALUE = {
     get = function(element) return element.basaltElement.checked end,
     set = function(element, value)
@@ -37,6 +42,60 @@ local CHECKBOX_VALUE = {
     end,
 }
 
+-- getter and setter for number inputs
+local NUMBER_VALUE = {
+    get = function(element) return tonumber(element.basaltElement:getText()) end,
+    set = function(element, value)
+        if value ~= nil and type(value) ~= "number" then
+            error("a number input value must be a number", 3)
+        end
+        local text = ""
+        if value ~= nil and element.decimals then
+            text = ("%." .. element.decimals .. "f"):format(value)
+        elseif value ~= nil then
+            text = tostring(value)
+        end
+        element.basaltElement:setText(text)
+    end
+}
+
+local function cleanNumber(text, decimals)
+    text = text:gsub(",", ".")
+    local sign = text:sub(1, 1) == "-" and "-" or ""
+    local digits = text:gsub("[^%d%.]", "")
+    local integer, dot, fraction = digits:match("^(%d*)(%.?)(%d*)")
+    if decimals == 0 then
+        dot, fraction = "", ""
+    elseif decimals then
+        fraction = fraction:sub(1, decimals)
+    end
+    return sign .. integer .. dot .. fraction
+end
+
+--- Setup a number input
+--- @param self Element The element being built
+--- @param data table Part of the template
+--- @return true|nil ok
+--- @return string|nil message
+local function setupNumber(self, data)
+    local decimals = data.decimals
+    if decimals ~= nil and (type(decimals) ~= "number" or decimals < 0 or decimals % 1 ~= 0) then
+        return nil, "decimals: positive integer expected"
+    end
+    self.decimals = decimals
+    
+    local text = self.basaltElement:getText()
+    local cleaned = cleanNumber(text, decimals)
+    if cleaned ~= text then self.basaltElement:setText(cleaned) end
+
+    self.basaltElement:onChange(function(basaltElement)
+        local text = basaltElement:getText()
+        local cleaned = cleanNumber(text, decimals)
+        if cleaned ~= text then basaltElement:setText(cleaned) end
+    end)
+    return true
+end
+
 -- Describe every element's types. For each type : 
 --   add            Basalt function to create the element
 --   defaults       default values for properties
@@ -44,13 +103,16 @@ local CHECKBOX_VALUE = {
 --   events         accepted events, in addition of onClick
 --   fill           without 'size', take the size of the parent
 --   value          gives the getter and setter for that element type
+--   setup          function(self, data) called after the creation of the Basalt element
 --   formRole       role in the parent form    
 --   submitOnEnter  Define if the element can submit the form with an Enter event
+--   pattern        pattern imposed by the type, used if the template gives none
 Element.TYPES = {
     label             = {add = "addLabel"},
     button            = {add = "addButton", defaults = {background = "blue"}},
     input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input", submitOnEnter = true},
     checkbox          = {add = "addCheckbox", fields = CHECKBOX_FIELDS, events = {"onChange"}, value = CHECKBOX_VALUE, formRole = "input"},
+    number            = {add = "addInput", fields = NUMBER_FIELDS, events = {"onEnter", "onChange"}, value = NUMBER_VALUE, setup = setupNumber, formRole = "input", submitOnEnter = true, pattern = "[%d%.,%-]"},
     confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm"},
 }
 
@@ -289,6 +351,11 @@ function Element:_init(typeData, parent, data, manager, form)
     self.type = data.type
     self.basaltElement = parent[typeData.add](parent, properties)
     self.valueAccess = typeData.value
+
+    if typeData.setup then
+        local ready, setupError = typeData.setup(self, data)
+        if not ready then return nil, setupError end
+    end
 
     local bound, bindError = bindEvents(self, data, typeData, manager)
     if not bound then return nil, bindError end
