@@ -168,7 +168,8 @@ So you might want to define it.
 |`pattern`| A [Lua pattern](https://www.lua.org/manual/5.4/manual.html#6.4.1), each typed character must match it.|
 |`maxLength`|Maximum number of characters|
 |`onEnter`|Action to run when Enter is pressed|
-|`onChange`|Action to run when the value changes|   
+|`onChange`|Action to run when the value changes|
+|`inForm`|`boolean`; inForm = false allow to not join a input to its form| 
 
 `inputType` and `pattern` are ignored when they are empty strings.
 
@@ -230,6 +231,8 @@ A form collect values from its `inputs` elements, verify them, and then runs an 
 |`messageLabel`|Name of an element of the form used to displays messages, mainly when the values are refused|
 
 The form is submitted when the user clicks a `confirmFormButton` or presses Enter in a `input` inside the form.
+
+Every inputs inside a form joins it, unless it has `inForm = false`. Inpurs in a form need a unique name.
 
 Both of these types must be placed inside a form.
 

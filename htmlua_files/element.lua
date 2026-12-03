@@ -12,7 +12,7 @@ local COMMON_FIELDS = {
 
 -- Extra fields accepted by the inputs
 local INPUT_FIELDS = {
-    "inputType", "pattern", "maxLength", "onEnter", "onChange",
+    "inputType", "pattern", "maxLength", "onEnter", "onChange", "inForm",
 }
 
 -- getter and setter for text inputs
@@ -244,7 +244,7 @@ end
 
 --- Initialize the element
 --- Check the template's fields, build the properties, create the Basalt element,
---- bind the events and attach a element to its form if it has a formRole.
+--- bind the events and attach a element to its form if it has a formRole except if its inForm field is set to false.
 --- @param typeData table TYPES entries corresponding to data.type
 --- @param parent table Basalt container element
 --- @param data table part of the template
@@ -267,8 +267,14 @@ function Element:_init(typeData, parent, data, manager, form)
     local bound, bindError = bindEvents(self, data, typeData, manager)
     if not bound then return nil, bindError end
 
+    if data.inForm ~= nil and type(data.inForm) ~= "boolean" then
+        return nil, "inForm: boolean expected"
+    end
+
     if typeData.formRole then
-        return joinForm(self, typeData, form, bound)
+        local parentForm = form
+        if data.inForm == false then parentForm = nil end
+        return joinForm(self, typeData, parentForm, bound)
     end
 
     return true
