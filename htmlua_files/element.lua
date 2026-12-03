@@ -15,6 +15,12 @@ local INPUT_FIELDS = {
     "inputType", "pattern", "maxLength", "onEnter", "onChange",
 }
 
+-- getter and setter for text inputs
+local TEXT_VALUE = {
+    get = function(basaltElement) return basaltElement:getText() end,
+    set = function(basaltElement, value) basaltElement:setText(value == nil and "" or tostring(value)) end,
+}
+
 -- Describe every element's types. For each type : 
 --   add        Basalt function to create the element
 --   defaults   default values for properties
@@ -25,8 +31,8 @@ local INPUT_FIELDS = {
 Element.TYPES = {
     label             = {add = "addLabel"},
     button            = {add = "addButton", defaults = {background = "blue"}},
-    input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}},
-    formInput         = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, formRole = "input"},
+    input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE},
+    formInput         = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input"},
     confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm"},
 }
 
@@ -256,6 +262,7 @@ function Element:_init(typeData, parent, data, manager, form)
     self.name = data.name
     self.type = data.type
     self.basaltElement = parent[typeData.add](parent, properties)
+    self.valueAccess = typeData.value
 
     local bound, bindError = bindEvents(self, data, typeData, manager)
     if not bound then return nil, bindError end
@@ -328,5 +335,22 @@ function Element:setText(text)
     self.basaltElement:setText(text)
 end
 
+--- Get the value of an input
+--- @return any value
+function Element:getValue()
+    if not self.valueAccess then
+        error(("Element:getValue: %s has no value"):format(Element._describe(self)), 2)
+    end
+    return self.valueAccess.get(self.basaltElement)
+end
+
+--- Set the value of an input
+--- @param value any New value
+function Element:setValue(value)
+    if not self.valueAccess then
+        error(("Element:setValue: %s has no value"):format(Element._describe(self)), 2)
+    end
+    self.valueAccess.set(self.basaltElement, value)
+end
 
 return Element

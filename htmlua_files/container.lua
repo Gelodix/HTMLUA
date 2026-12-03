@@ -140,7 +140,7 @@ function Container:getValues()
 
     local values = {}
     for _, input in ipairs(self.inputs) do 
-        values[input.name] = input:getText()
+        values[input.name] = input:getValue()
     end
     return values
 end
