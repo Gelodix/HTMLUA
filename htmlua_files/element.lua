@@ -22,7 +22,7 @@ local CHECKBOX_FIELDS = {
 
 -- Extra fields accepted by the number inputs
 local NUMBER_FIELDS = {
-    "decimals", "maxLength", "onEnter", "onChange", "inForm"
+    "decimals", "min", "max", "step", "maxLength", "onEnter", "onChange", "inForm"
 }
 
 -- getter and setter for text inputs
@@ -59,9 +59,14 @@ local NUMBER_VALUE = {
     end
 }
 
-local function cleanNumber(text, decimals)
+--- clean a number input text to remove unwanted characters
+--- @param text string The text to clean
+--- @param decimals number Number of decimals allowed after the dot, nil if no limit
+--- @param allowNegative boolean True if negative numbers are allowed
+--- @return string cleanedText
+local function cleanNumber(text, decimals, allowNegative)
     text = text:gsub(",", ".")
-    local sign = text:sub(1, 1) == "-" and "-" or ""
+    local sign = (allowNegative and text:sub(1, 1) == "-") and "-" or ""
     local digits = text:gsub("[^%d%.]", "")
     local integer, dot, fraction = digits:match("^(%d*)(%.?)(%d*)")
     if decimals == 0 then
@@ -72,6 +77,21 @@ local function cleanNumber(text, decimals)
     return sign .. integer .. dot .. fraction
 end
 
+local function numberPattern(decimals, allowedNegative)
+    return "[%d" .. (decimals ~= 0 and "%.," or "") .. (allowedNegative and "%-" or "") .. "]"
+end
+
+--- Add step * direction to a number input
+--- @param self Element
+--- @param direction number 1 to increase, -1 to decrease
+local function stepNumber(self, direction)
+    local value = (self:getValue() or 0) + direction * self.step
+    if self.min and value < self.min then value = self.min end
+    if self.max and value > self.max then value = self.max end
+    self:setValue(value)
+    self.basaltElement:fire("change", self.basaltElement:getText())
+end
+
 --- Setup a number input
 --- @param self Element The element being built
 --- @param data table Part of the template
@@ -79,18 +99,46 @@ end
 --- @return string|nil message
 local function setupNumber(self, data)
     local decimals = data.decimals
+    local min, max, step = data.min, data.max, data.step or 1
     if decimals ~= nil and (type(decimals) ~= "number" or decimals < 0 or decimals % 1 ~= 0) then
         return nil, "decimals: positive integer expected"
     end
-    self.decimals = decimals
+
+    if min ~= nil and type(min) ~= "number" then
+        return nil, "min: number expected"
+    end
+
+    if max ~= nil and type(max) ~= "number" then
+        return nil, "max: number expected"
+    end
+    if min and max and min > max then
+        return nil, "min: must not be greater than max"
+    end
+
+    if type(step) ~= "number" or step <= 0 then return nil, "step: positive number expected" end
+
+    self.decimals, self.min, self.max, self.step = decimals, min, max, step
+
+    local allowNegative = min == nil or min < 0
+
+    self.basaltElement:setPattern(numberPattern(decimals, allowNegative))
     
     local text = self.basaltElement:getText()
-    local cleaned = cleanNumber(text, decimals)
+    local cleaned = cleanNumber(text, decimals, allowNegative)
     if cleaned ~= text then self.basaltElement:setText(cleaned) end
+
+    self.basaltElement:onKey(function(_, key)
+        if key == keys.up then stepNumber(self, 1)
+        elseif key == keys.down then stepNumber(self, -1) end
+    end)
+
+    self.basaltElement:onScroll(function (_, direction)
+        stepNumber(self, -direction)
+    end)
 
     self.basaltElement:onChange(function(basaltElement)
         local text = basaltElement:getText()
-        local cleaned = cleanNumber(text, decimals)
+        local cleaned = cleanNumber(text, decimals, allowNegative)
         if cleaned ~= text then basaltElement:setText(cleaned) end
     end)
     return true
@@ -112,7 +160,7 @@ Element.TYPES = {
     button            = {add = "addButton", defaults = {background = "blue"}},
     input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input", submitOnEnter = true},
     checkbox          = {add = "addCheckbox", fields = CHECKBOX_FIELDS, events = {"onChange"}, value = CHECKBOX_VALUE, formRole = "input"},
-    number            = {add = "addInput", fields = NUMBER_FIELDS, events = {"onEnter", "onChange"}, value = NUMBER_VALUE, setup = setupNumber, formRole = "input", submitOnEnter = true, pattern = "[%d%.,%-]"},
+    number            = {add = "addInput", fields = NUMBER_FIELDS, events = {"onEnter", "onChange"}, value = NUMBER_VALUE, setup = setupNumber, formRole = "input", submitOnEnter = true},
     confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm"},
 }
 
