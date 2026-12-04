@@ -226,6 +226,11 @@ end
 --- @return string|nil message Message if a field is invalid
 local function buildProperties(parent, data, typeData)
     local default = typeData.defaults or {}
+
+    if data.text ~= nil and type(data.text) ~= "string" then
+        return nil, "text: string expected"
+    end
+
     local properties = {name = data.name, text = data.text}
 
     if data.position ~= nil then
