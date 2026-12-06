@@ -25,6 +25,11 @@ local NUMBER_FIELDS = {
     "decimals", "min", "max", "step", "maxLength", "onEnter", "onChange", "inForm"
 }
 
+-- Extra fields accepted by the dropdowns and lists
+local CHOICE_FIELDS = {
+    "items", "selected", "onChange", "onSelect", "inForm"
+}
+
 -- getter and setter for text inputs
 local TEXT_VALUE = {
     get = function(element) return element.basaltElement:getText() end,
@@ -57,6 +62,35 @@ local NUMBER_VALUE = {
         end
         element.basaltElement:setText(text)
     end
+}
+
+--- Find the index of the item holding a value
+--- @param basaltElement table Basalt element with items table
+--- @param value string Value to look for
+--- @return number|nil index
+local function indexOfValue(basaltElement, value)
+    for i, entry in ipairs(basaltElement:getItems()) do
+        if entry.value == value then return i end
+    end
+end
+
+-- getter and setter for dropdowns and lists: the value of the selected item
+local CHOICE_VALUE = {
+    get = function(element)
+        local entry = element.basaltElement:getSelectedItem()
+        return entry and entry.value
+    end,
+    set = function(element, value)
+        if value == nil then
+            element.basaltElement:clearItemSelection(false)
+            return
+        end
+        local index = indexOfValue(element.basaltElement, value)
+        if not index then
+            error(("no item with the value '%s'"):format(tostring(value)), 3)
+        end
+        element.basaltElement:selectItem(index, false)
+    end,
 }
 
 --- clean a number input text to remove unwanted characters
@@ -144,6 +178,54 @@ local function setupNumber(self, data)
     return true
 end
 
+--- Setup a dropdown or a list
+--- @param self Element The element being built
+--- @param data table part of the template
+--- @return true|nil ok
+--- @return string|nil message
+local function setupChoice(self, data)
+    if type(data.items) ~= "table" then
+        return nil, "items: table expected"
+    end
+
+    local count = 0
+    for key in pairs(data.items) do
+        count = count + 1
+        if type(key) ~= "number" then
+            return nil, ("items: list expected, found the key '%s'"):format(tostring(key))
+        end
+    end
+    if count ~= #data.items then
+        return nil, "items: list expected with no holes"
+    end
+
+    local items, seen = {}, {}
+    for i, item in ipairs(data.items) do
+        if type(item) == "string" then
+            item = {text = item}
+        elseif type(item) ~= "table" or type(item.text) ~= "string" then
+            return nil, ("items: #%d must be a string or {text, value}"):format(i)
+        end
+        local value = item.value
+        if value == nil then value = item.text end
+        if seen[value] then
+            return nil, ("items: duplicate value '%s'"):format(tostring(value))
+        end
+        seen[value] = true
+        items[i] = {text = item.text, value = value}
+    end
+    self.basaltElement:setItems(items)
+
+    if data.selected ~= nil then
+        local index = indexOfValue(self.basaltElement, data.selected)
+        if not index then
+            return nil, ("selected: no item with the value '%s'"):format(tostring(data.selected))
+        end
+        self.basaltElement:selectItem(index, false)
+    end
+    return true
+end
+
 -- Describe every element's types. For each type : 
 --   add            Basalt function to create the element
 --   defaults       default values for properties
@@ -162,6 +244,8 @@ Element.TYPES = {
     checkbox          = {add = "addCheckbox", fields = CHECKBOX_FIELDS, events = {"onChange"}, value = CHECKBOX_VALUE, formRole = "input"},
     number            = {add = "addInput", fields = NUMBER_FIELDS, events = {"onEnter", "onChange"}, value = NUMBER_VALUE, setup = setupNumber, formRole = "input", submitOnEnter = true},
     confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm"},
+    dropdown          = {add = "addDropdown", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input"},
+    list              = {add = "addList", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input"},
 }
 
 --- Describe a element for error messages
@@ -231,6 +315,10 @@ local function buildProperties(parent, data, typeData)
         return nil, "text: string expected"
     end
 
+    if data.text ~= nil and typeData.add == "addList" then
+        return nil, "text: not used by a list"
+    end
+
     local properties = {name = data.name, text = data.text}
 
     if data.position ~= nil then
@@ -245,6 +333,11 @@ local function buildProperties(parent, data, typeData)
         if type(data.size) ~= "table" then
             return nil, "size: table {x, y} expected"
         end
+        
+        if typeData.add == "addDropdown" and data.size.y ~= nil then
+            return nil, "size: a dropdown only accepts x"
+        end
+
         properties.width = data.size.x
         properties.height = data.size.y
     elseif typeData.fill then
