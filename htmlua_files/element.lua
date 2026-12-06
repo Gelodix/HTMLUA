@@ -178,29 +178,24 @@ local function setupNumber(self, data)
     return true
 end
 
---- Setup a dropdown or a list
---- @param self Element The element being built
---- @param data table part of the template
---- @return true|nil ok
---- @return string|nil message
-local function setupChoice(self, data)
-    if type(data.items) ~= "table" then
+local function normalizeItems(items)
+    if type(items) ~= "table" then
         return nil, "items: table expected"
     end
 
     local count = 0
-    for key in pairs(data.items) do
+    for key in pairs(items) do
         count = count + 1
         if type(key) ~= "number" then
             return nil, ("items: list expected, found the key '%s'"):format(tostring(key))
         end
     end
-    if count ~= #data.items then
+    if count ~= #items then
         return nil, "items: list expected with no holes"
     end
 
-    local items, seen = {}, {}
-    for i, item in ipairs(data.items) do
+    local normalized, seen = {}, {}
+    for i, item in ipairs(items) do
         if type(item) == "string" then
             item = {text = item}
         elseif type(item) ~= "table" or type(item.text) ~= "string" then
@@ -212,9 +207,25 @@ local function setupChoice(self, data)
             return nil, ("items: duplicate value '%s'"):format(tostring(value))
         end
         seen[value] = true
-        items[i] = {text = item.text, value = value}
+        normalized[i] = {text = item.text, value = value}
     end
+    return normalized
+end
+
+--- Setup a dropdown or a list
+--- @param self Element The element being built
+--- @param data table part of the template
+--- @return true|nil ok
+--- @return string|nil message
+local function setupChoice(self, data)
+    
+    local items, errorItems = normalizeItems(data.items)
+
+    if not items then return nil, errorItems end
+    
     self.basaltElement:setItems(items)
+
+    self.hasItems = true
 
     if data.selected ~= nil then
         local index = indexOfValue(self.basaltElement, data.selected)
@@ -596,6 +607,14 @@ function Element:setValue(value)
         error(("Element:setValue: %s has no value"):format(Element._describe(self)), 2)
     end
     self.valueAccess.set(self, value)
+end
+
+function Element:setItems(items)
+    if not self.hasItems then
+        error(("Element:setItems: %s has no items"):format(Element._describe(self)), 2)
+    end
+    local normalized, itemsError = normalizeItems(items)
+    if not normalized then error("Element:setItems: " .. itemsError, 2) end
 end
 
 return Element
