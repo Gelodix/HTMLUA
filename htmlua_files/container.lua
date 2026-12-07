@@ -191,5 +191,21 @@ function Container:setValues(values)
     end
 end
 
+--- Empty every inputs of a form with setValue(nil)
+local function clearInputs(form)
+    for _, input in ipairs(form.inputs) do
+        input:setValue(nil)
+    end
+end
+
+--- Form : empty the inputs and the message label
+function Container:clear()
+    if not self:isForm() then
+        error(("Container:clear: %s is not a form"):format(Element._describe(self)), 2)
+    end
+    clearInputs(self)
+    if self.messageLabel then self.messageLabel:setText("") end
+end
+
 
 return Container
