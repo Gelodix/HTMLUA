@@ -1,5 +1,5 @@
 # HTMLUA
-This project aim to simplify the creation of multi-pages UIs with [Basalt](https://github.com/Pyroxenium/Basalt2/tree/basalt2.5) on CC: Tweaked.
+This project aims to simplify the creation of multi-pages UIs with [Basalt](https://github.com/Pyroxenium/Basalt2/tree/basalt2.5) on CC: Tweaked.
 
 Your pages are described in a template, your logic is written in Lua functions, and HTMLUA handles building the Basalt elements, switching between pages and handling forms. 
 
@@ -12,7 +12,7 @@ Your pages are described in a template, your logic is written in Lua functions, 
 
 Copy `htmlua.lua` and the `htmlua_files` folder into the same directory.
 
-An auto-installer is planed in the futur.
+An auto-installer is planned in the futur.
 
 ## Simple example
 
@@ -99,7 +99,7 @@ In this example, the page manager builds every page and its elements, and binds 
 
 ## Using another Basalt location
 
-By default, HTMLUA looks for a basalt install in the execution folder. If Basalt is located somewhere else, give your instance to HTMLUA before  calling  `HTMLUA.newPageManager`:
+By default, HTMLUA looks for a Basalt install in the execution folder. If Basalt is located somewhere else, give your instance to HTMLUA before  calling  `HTMLUA.newPageManager`:
 
 ```lua
 local basalt = require("lib.basalt")
@@ -133,10 +133,10 @@ Every element and container accepts the following fields. Only `type` is always 
 |`position`|`{x = 1, y = 1}`, relative to the parent|
 |`size`|`{x = width, y = height}`|
 |`foreground`|Text color: a `colors` API name like `"red"`|
-|`background`|Text color: a `colors` API name like `"black"`|
+|`background`|Background color: a `colors` API name like `"black"`|
 |`onClick`|[Action](#functions) run on click|
 
-To catch spelling mistakes, an unknown fied will make `build` fail.
+To catch spelling mistakes, an unknown field will make `build` fail.
 
 ### Containers
 
@@ -158,9 +158,13 @@ So you might want to define it.
 |`label`| A simple text element|
 |`button`| A button, blue by default|
 |`input`|A text field|
+|`number`|A field for numbers|
+|`checkbox`|A box that can be checked|
+|`dropdown`|A closed list that can be opened to choose an item|
+|`list`|A list of items, shown entirely|
 |`confirmFormButton`|A button that submits its form, green by default|
 
-`input` also accept the following fields:
+`input` accepts the following fields:
 
 |Field|Description|
 |---|---|
@@ -169,9 +173,54 @@ So you might want to define it.
 |`maxLength`|Maximum number of characters|
 |`onEnter`|Action to run when Enter is pressed|
 |`onChange`|Action to run when the value changes|
-|`inForm`|`boolean`; inForm = false allow to not join a input to its form| 
+|`inForm`|`boolean`; inForm = false keeps the input out of its form| 
 
 `inputType` and `pattern` are ignored when they are empty strings.
+
+`number` accepts the following fields:
+
+|Field|Description|
+|---|---|
+|`decimals`|Maximum number of decimals. `0` for integer, `nil` or no field for no limit |
+|`min`, `max`|Bounds applied by the arrows and the mouse wheel. They do not limit the typed value except if `min` is equal or greater than 0, then the type value can't be negative.|
+|`step`|Amount added by the arrows and the mouse wheel, `1` by default|
+|`maxLength`, `onEnter`, `onChange`, `inForm`|Like `input`|
+
+The up and down arrows and the mouse wheel change the value by `step` when focused.
+On an empty field, they start from 0.
+
+`checkbox` accepts the following fields:
+
+|Field|Description|
+|---|---|
+|`checked`|`boolean`, default state when building the pages|
+|`onChange`, `inForm`|Like `input`|
+
+`dropdown` and `list` accept the following fields:
+
+|Field|Description|
+|---|---|
+|`items`|List of items. Each item is a string, or `{text = "Text", value = "value"}`. Values must be unique. Without a value, the text is the value.|
+|`selected`|The **value** of the item selected at the start|
+|`onChange`|Action to run when the selection changes|
+|`onSelect`|Action to run when the user clicks an item or presses Enter|
+|`inForm`|Like `input`|
+
+A `dropdown` shows its `text` while nothing is selected. It only accepts `size.x`: its height follows its items.
+A `list` does not accept `text`.
+
+#### Values
+
+Inputs have a value, read with `element:getValue()` and updated with `element:setValue(value)`.
+
+|Type|Value|
+|---|---|
+|`input`|`string`|
+|`number`|`number`, or `nil` if the field is empty|
+|`checkbox`|`boolean`|
+|`dropdown`, `list`|Value of the selected item, or `nil`|
+
+`setValue` does not run `onChange`. It throws an error if a `number` receives something else than a number or `nil`, a `checkbox` receive something else than a boolean, or if no item of a `dropdown` or a `list` has this value.
 
 ## Functions
 
@@ -187,7 +236,7 @@ onClick = {"hello", "world", "cyan"}
 
 ### Built-in functions
 
-These are ready-made functions ready to be used in a template.
+These are ready-made functions usable in a template.
 
 |Action|Description|
 |---|---|
@@ -222,19 +271,17 @@ All functions must be added before `build`, which fails if the template uses an 
 
 ## Forms
 
-A form collect values from its `inputs` elements, verify them, and then runs an action.
+A form collects values from its `inputs` elements, checks them, and then runs an action.
 
 |Field|Description|
 |---|---|
 |`confirmFunction`| Action that checks the values. Not needed, if absent, the form is always accepted.|
 |`onConfirm`| Action to run if the form is accepted|
-|`messageLabel`|Name of an element of the form used to displays messages, mainly when the values are refused|
+|`messageLabel`|Name of an element of the form used to display messages, mainly when the values are refused|
 
-The form is submitted when the user clicks a `confirmFormButton` or presses Enter in a `input` inside the form.
+The form is submitted when the user clicks a `confirmFormButton` or presses Enter in an `input` or `number` inside the form.
 
 Every inputs inside a form joins it, unless it has `inForm = false`. Inpurs in a form need a unique name.
-
-Both of these types must be placed inside a form.
 
 ### Example
 
@@ -360,20 +407,20 @@ end
 manager:run()
 ```
 
-`confirmFunction` receives `manager`, `form`, `values`, then the arguments written in the template. `value` is a table with the text of each `input` inside the form indexed by the inputs names.
+`confirmFunction` receives `manager`, `form`, `values`, then the arguments written in the template. `value` is a table with the value of each `input` inside the form indexed by the inputs names.
 
 It must return :
 - `true` to validate the form.
 - `false, message` to refuse it.
 
-> A function that returns nothing refuse the form.
+> A function that returns nothing refuses the form.
 
 The returned message is written in `messageLabel`, even when the form is accepted. Without a message, the label is cleared.
 
 
 `onConfirm` receives `manager`, `form`, then the arguments written in the template.
 
-> The example above is only for demonstration. A clear password written in a program can be read by anyone who have access to the file.
+> The example above is only for demonstration. A clear password written in a program can be read by anyone who has access to the file.
 
 ## API
 
@@ -414,6 +461,10 @@ After `build`, you can also read:
 |`element:hide()`|Hides the element|
 |`element:getText()`|Returns the text. For elements that have text|
 |`element:setText(text)`|Changes the text. For elements that have text|
+|`element:getValue()`|Returns the value. For elements that have one. See [Values](#values)|
+|`element:setValue(value)`|Changes the value. For elements that have one. See [values](#values)|
+|`element:setItems(items)`|Replaces the items of a `dropdown` or a `list`. `items` has the same format as the [`items` field](#elements). The selected value is kept if its item still exists. Does not run `onChange`|
+
 
 Forms also have these methods:
 
