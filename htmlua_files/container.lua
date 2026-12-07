@@ -14,7 +14,7 @@ Container.TYPES = {
     container = {add = "addFrame", fields = {"content"}},
     page      = {add = "addFrame", fields = {"content"}, fill = true},
     form      = {add = "addFrame", form = true,
-                fields = {"content", "confirmFunction", "onConfirm", "messageLabel"}},
+                fields = {"content", "confirmFunction", "onConfirm", "messageLabel", "clearOnConfirm"}},
 }
 
 --- Build a child with the right class, a container will build itself its childs
@@ -49,6 +49,12 @@ local function setupForm(self, data, manager)
     if onConfirm == nil then return nil, "onConfirm: " .. onConfirmError end
 
     self.onConfirm = onConfirm or nil
+
+    if data.clearOnConfirm ~= nil and type(data.clearOnConfirm) ~= "boolean" then
+        return nil, "clearOnConfirm: boolean expected"
+    end
+
+    self.clearOnConfirm = data.clearOnConfirm
 
     return true
 end
@@ -127,8 +133,6 @@ function Container:isForm()
     return self.inputs ~= nil
 end
 
-
-
 --- Form : return values from the form's inputs
 --- Throw a error if the container isn't a form
 --- @return table values Table { input name = value }
@@ -143,6 +147,13 @@ function Container:getValues()
         values[input.name] = input:getValue()
     end
     return values
+end
+
+--- Empty every inputs of a form with setValue(nil)
+local function clearInputs(form)
+    for _, input in ipairs(form.inputs) do
+        input:setValue(nil)
+    end
 end
 
 --- Form : verify the form content based on the confirmFunction 
@@ -164,6 +175,7 @@ function Container:confirm()
 
     if not accepted then return false, message end
     if self.onConfirm then self.onConfirm(self) end
+    if self.clearOnConfirm then clearInputs(self) end
     return true
 end
 
@@ -188,13 +200,6 @@ function Container:setValues(values)
 
     for name, value in pairs(values) do
         inputs[name]:setValue(value)
-    end
-end
-
---- Empty every inputs of a form with setValue(nil)
-local function clearInputs(form)
-    for _, input in ipairs(form.inputs) do
-        input:setValue(nil)
     end
 end
 
