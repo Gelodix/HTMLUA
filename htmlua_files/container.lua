@@ -167,5 +167,29 @@ function Container:confirm()
     return true
 end
 
+--- Form : set the values of multiple inputs at once, the other inputs are unchanged
+--- @param values table Table {input name = value}
+function Container:setValues(values)
+    if not self:isForm() then
+        error(("Container:setValues: %s is not a form"):format(Element._describe(self)), 2)
+    end
+
+    if type(values) ~= "table" then
+        error("Container:setValues: table expected", 2)
+    end
+
+    local inputs = {}
+    for _, input in ipairs(self.inputs) do inputs[input.name] = input end
+    for name in pairs(values) do
+        if not inputs[name] then
+            error(("Container:setValues: no input named '%s'"):format(tostring(name)), 2)
+        end
+    end
+
+    for name, value in pairs(values) do
+        inputs[name]:setValue(value)
+    end
+end
+
 
 return Container
