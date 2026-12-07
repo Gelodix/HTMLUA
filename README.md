@@ -278,6 +278,7 @@ A form collects values from its `inputs` elements, checks them, and then runs an
 |`confirmFunction`| Action that checks the values. Not needed, if absent, the form is always accepted.|
 |`onConfirm`| Action to run if the form is accepted|
 |`messageLabel`|Name of an element of the form used to display messages, mainly when the values are refused|
+|`clearOnConfirm`|`boolean`; empties the inputs after `onConfirm` when the form is accepted. The message is kept|
 
 The form is submitted when the user clicks a `confirmFormButton` or presses Enter in an `input` or `number` inside the form.
 
@@ -473,5 +474,7 @@ Forms also have these methods:
 |`form:isForm()`|Returns `true` for a form. Available on every `Container`|
 |`form:getValues()`|Returns the values of the inputs, indexed by name|
 |`form:confirm()`|Submits the form. Returns `true` or `false, message`|
+|`form:setValues(values)`|Changes the values of the inputs named in `values`. The others are unchanged. An unknown name throws an error|
+|`form:clear()`|Empties the inputs and the message label|
 
 For anything that HTMLUA does not cover, `element.basaltElement` gives access to the Basalt element.
