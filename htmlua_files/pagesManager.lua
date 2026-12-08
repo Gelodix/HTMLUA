@@ -12,6 +12,7 @@ local Container = require(modulePrefix .. "container")
 --- @field pages table<string, table>|nil Pages by name
 --- @field current string|nil Current page's name
 --- @field built boolean true once the pages are builded
+--- @field state table<string, any> State usable in any function
 local PageManager = {}
 PageManager.__index = PageManager
 
@@ -95,6 +96,7 @@ function PageManager.new(basalt, template, functions)
         self.functions[name] = task
     end
 
+    self.state = {}
     self.basalt = basalt
     self.basaltMainFrame = basalt.getMainFrame()
     self.template = template
@@ -168,6 +170,24 @@ function PageManager:showPage(pageName)
 
     self.current = pageName
     return true
+end
+
+--- Set a state value usable in functions
+--- @param key string Key of the value in the state table
+--- @param value any New value, nil removes the variable
+--- @return PageManager self The manager to chain calls
+function PageManager:setState(key, value)
+    if type(key) ~= "string" or key == "" then
+        error("PageManager:setState: key must be a non-empty string", 2)
+    end
+    self.state[key] = value
+    return self
+end
+
+--- @param key string Key of the value
+--- @return any value
+function PageManager:getState(key)
+    return self.state[key]
 end
 
 --- Start the Basalt's event loop on the manager instance
