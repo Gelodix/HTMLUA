@@ -173,7 +173,8 @@ So you might want to define it.
 |`maxLength`|Maximum number of characters|
 |`onEnter`|Action to run when Enter is pressed|
 |`onChange`|Action to run when the value changes|
-|`inForm`|`boolean`; inForm = false keeps the input out of its form| 
+|`inForm`|`boolean`; inForm = false keeps the input out of its form|
+|`required`|`boolean`: the input must be filled for the form to be accepted|
 
 `inputType` and `pattern` are ignored when they are empty strings.
 
@@ -182,9 +183,10 @@ So you might want to define it.
 |Field|Description|
 |---|---|
 |`decimals`|Maximum number of decimals. `0` for integer, `nil` or no field for no limit |
-|`min`, `max`|Bounds applied by the arrows and the mouse wheel. They do not limit the typed value except if `min` is equal or greater than 0, then the type value can't be negative.|
+|`min`, `max`|Bounds applied by the arrows and the mouse wheel. They do not limit the typed value except if `min` is equal or greater than 0, then the type value can't be negative. They are also checked by `form:check()`|
 |`step`|Amount added by the arrows and the mouse wheel, `1` by default|
 |`maxLength`, `onEnter`, `onChange`, `inForm`|Like `input`|
+|`required`|Like `input`|
 
 The up and down arrows and the mouse wheel change the value by `step` when focused.
 On an empty field, they start from 0.
@@ -195,6 +197,7 @@ On an empty field, they start from 0.
 |---|---|
 |`checked`|`boolean`, default state when building the pages|
 |`onChange`, `inForm`|Like `input`|
+|`required`|Like `input`. A `checkbox` must be checked|
 
 `dropdown` and `list` accept the following fields:
 
@@ -205,6 +208,7 @@ On an empty field, they start from 0.
 |`onChange`|Action to run when the selection changes|
 |`onSelect`|Action to run when the user clicks an item or presses Enter|
 |`inForm`|Like `input`|
+|`required`|Like `input`|
 
 A `dropdown` shows its `text` while nothing is selected. It only accepts `size.x`: its height follows its items.
 A `list` does not accept `text`.
@@ -242,6 +246,7 @@ These are ready-made functions usable in a template.
 |---|---|
 |`{"redirect", "pageName"}`|Shows the page with the mentioned name|
 |`"exit"`|Stops the Basalt event loop|
+|`"formConfirm"`|Default `confirmFunction` of forms. Runs `form:check()`|
 
 ### Custom functions
 
@@ -275,7 +280,7 @@ A form collects values from its `inputs` elements, checks them, and then runs an
 
 |Field|Description|
 |---|---|
-|`confirmFunction`| Action that checks the values. Not needed, if absent, the form is always accepted.|
+|`confirmFunction`| Action that checks the values. If absent, `formConfirm` is used.|
 |`onConfirm`| Action to run if the form is accepted|
 |`messageLabel`|Name of an element of the form used to display messages, mainly when the values are refused|
 |`clearOnConfirm`|`boolean`; empties the inputs after `onConfirm` when the form is accepted. The message is kept|
@@ -416,6 +421,8 @@ It must return :
 
 > A function that returns nothing refuses the form.
 
+> A custom `confirmFunction` replace the default check. Call `form:check()` in it to keep the use of `required`, `min` and `max`.
+
 The returned message is written in `messageLabel`, even when the form is accepted. Without a message, the label is cleared.
 
 
@@ -476,5 +483,6 @@ Forms also have these methods:
 |`form:confirm()`|Submits the form. Returns `true` or `false, message`|
 |`form:setValues(values)`|Changes the values of the inputs named in `values`. The others are unchanged. An unknown name throws an error|
 |`form:clear()`|Empties the inputs and the message label|
+|`form:check()`|Checks the required inputs and the bounds of the numbers. Hidden inputs are ignored. Returns `true` or `false, message`|
 
 For anything that HTMLUA does not cover, `element.basaltElement` gives access to the Basalt element.
