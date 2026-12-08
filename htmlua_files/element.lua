@@ -635,12 +635,20 @@ function Element:setValue(value)
     self.valueAccess.set(self, value)
 end
 
+--- Fill a list or a dropdown with given items with the same format as for the template
+--- @param items table A table of items to fill the element
 function Element:setItems(items)
     if not self.hasItems then
         error(("Element:setItems: %s has no items"):format(Element._describe(self)), 2)
     end
     local normalized, itemsError = normalizeItems(items)
     if not normalized then error("Element:setItems: " .. itemsError, 2) end
+
+    local value = self:getValue()
+    self.basaltElement:clearItemSelection(false)
+    self.basaltElement:setItems(normalized)
+    local index = value ~= nil and indexOfValue(self.basaltElement, value)
+    if index then self.basaltElement:selectItem(index, false) end
 end
 
 --- Tell if an input is empty
