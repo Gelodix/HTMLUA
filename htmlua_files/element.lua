@@ -12,22 +12,22 @@ local COMMON_FIELDS = {
 
 -- Extra fields accepted by the inputs
 local INPUT_FIELDS = {
-    "inputType", "pattern", "maxLength", "onEnter", "onChange", "inForm",
+    "inputType", "pattern", "maxLength", "onEnter", "onChange", "inForm","required",
 }
 
 -- Extra fields accepted by the checkboxes
 local CHECKBOX_FIELDS = {
-    "checked", "onChange", "inForm"
+    "checked", "onChange", "inForm", "required",
 }
 
 -- Extra fields accepted by the number inputs
 local NUMBER_FIELDS = {
-    "decimals", "min", "max", "step", "maxLength", "onEnter", "onChange", "inForm"
+    "decimals", "min", "max", "step", "maxLength", "onEnter", "onChange", "inForm", "required",
 }
 
 -- Extra fields accepted by the dropdowns and lists
 local CHOICE_FIELDS = {
-    "items", "selected", "onChange", "onSelect", "inForm"
+    "items", "selected", "onChange", "onSelect", "inForm", "required",
 }
 
 -- getter and setter for text inputs
@@ -533,6 +533,16 @@ function Element:_init(typeData, parent, data, manager, form)
     local bound, bindError = bindEvents(self, data, typeData, manager)
     if not bound then return nil, bindError end
 
+    if data.required ~= nil and type(data.required) ~= "boolean" then
+        return nil, "required: boolean expected"
+    end
+
+    if data.required ~= nil and (not form or data.inForm == false) then
+        return nil, "required: only for inputs in a form"
+    end
+
+    self.required = data.required
+
     if data.inForm ~= nil and type(data.inForm) ~= "boolean" then
         return nil, "inForm: boolean expected"
     end
@@ -631,6 +641,14 @@ function Element:setItems(items)
     end
     local normalized, itemsError = normalizeItems(items)
     if not normalized then error("Element:setItems: " .. itemsError, 2) end
+end
+
+--- Tell if an input is empty
+--- @return boolean
+function Element:isEmpty()
+    local value = self:getValue()
+    if self.type == "checkbox" then return not value end
+    return value == nil or value == ""
 end
 
 return Element

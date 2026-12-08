@@ -31,6 +31,13 @@ local BUILTIN_FUNCTIONS = {
     exit = function(manager)
         manager.basalt.stop()
     end,
+
+    --- Default check for forms, only check if required inputs are filled
+    --- @param manager PageManager
+    --- @param form Container
+    formConfirm = function(manager, form)
+        return form:check()
+    end,
 }
 
 --- Verify the template and build each pages in the root frame

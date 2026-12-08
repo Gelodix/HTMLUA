@@ -40,7 +40,7 @@ end
 --- @return string|nil message
 local function setupForm(self, data, manager)
     self.inputs = {}
-    local confirmFunction, confirmError = Element._resolveAction(data.confirmFunction, manager)
+    local confirmFunction, confirmError = Element._resolveAction(data.confirmFunction or "formConfirm", manager)
     if confirmFunction == nil then return nil, "confirmFunction: " .. confirmError end
     
     self.confirmFunction = confirmFunction or nil
@@ -210,6 +210,23 @@ function Container:clear()
     end
     clearInputs(self)
     if self.messageLabel then self.messageLabel:setText("") end
+end
+
+--- Form : check the required inputs
+--- @return boolean ok
+--- @return string|nil message Message about the first empty required input
+function Container:check()
+    if not self:isForm() then
+        error(("Container:check: %s is not a form"):format(Element._describe(self)), 2)
+    end
+
+    for _, input in ipairs(self.inputs) do
+        if input.basaltElement.visible and input.required and input:isEmpty() then
+            return false, input.name .. " is empty"
+        end
+    end
+
+    return true
 end
 
 
