@@ -129,7 +129,7 @@ Every element and container accepts the following fields. Only `type` is always 
 |---|---|
 |`type`|Type of the element|
 |`name`|Name used to find the element|
-|`text`|Text of the element|
+|`text`|Text of the element. A `label` or a button can use [state values](#state)|
 |`position`|`{x = 1, y = 1}`, relative to the parent|
 |`size`|`{x = width, y = height}`|
 |`foreground`|Text color: a `colors` API name like `"red"`|
@@ -273,6 +273,28 @@ end)
 Every function receives the `pageManager`, the `element` that triggered the action and the arguments written in the template.
 
 All functions must be added before `build`, which fails if the template uses an unknown function name. A custom function named like a built-in function overwrites it.
+
+## State
+
+The manager keeps a state: values identified by a key, that texts can display.
+
+A `label`, a `button` or a `confirmFormButton` accepts a list as `text`: a format followed by state keys.
+
+```lua
+{type = "label", text = {"Hello %s, you have %s messages", "user", "messageCount"}}
+```
+
+```lua
+manager:setState("user", "John"):setState("messageCount", 4)
+```
+
+Each `%s` gets replaced by the value of the matching key. A missing value is shown as empty. Use `%%` to write a `%`. No other format is supported, and the number of `%s` must match the number of keys.
+
+`setState` can be used before or after `build`. It updates the current page. The other pages are updated when they are shown.
+
+> Always change the state with `setState`: writing in `manager.state` directly does not update the display.
+>
+> `element:setText` on a state text is overwritten by the next refresh.
 
 ## Forms
 
@@ -450,6 +472,9 @@ or if Basalt cannot be found.
 |`manager:build()`|Builds the pages. Returns `true`, or `false, message` if the pages could not be built.|
 |`manager:showPage(name)`|Shows a page and hides the others. Returns `true` or `false, message` if the page does not exist. Only after `build`|
 |`manager:run()`|Starts the Basalt event loop. Only after `build`|
+|`manager:setState(key, value)`|Changes a [state](#state) value and updates the current page. `nil` removes the value. Returns the manager|
+|`manager:getState(key)`|Returns a state value|
+|`manager:refresh()`|Updates the display of the current page. Only after `build`|
 
 Calling a method at the wrong time throws an error.
 
