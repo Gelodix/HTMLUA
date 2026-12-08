@@ -248,13 +248,14 @@ end
 --   formRole       role in the parent form    
 --   submitOnEnter  Define if the element can submit the form with an Enter event
 --   pattern        pattern imposed by the type, used if the template gives none
+--   stateText      the text can use state values
 Element.TYPES = {
-    label             = {add = "addLabel"},
-    button            = {add = "addButton", defaults = {background = "blue"}},
+    label             = {add = "addLabel", stateText = true},
+    button            = {add = "addButton", defaults = {background = "blue"}, stateText = true},
     input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input", submitOnEnter = true},
     checkbox          = {add = "addCheckbox", fields = CHECKBOX_FIELDS, events = {"onChange"}, value = CHECKBOX_VALUE, formRole = "input"},
     number            = {add = "addInput", fields = NUMBER_FIELDS, events = {"onEnter", "onChange"}, value = NUMBER_VALUE, setup = setupNumber, formRole = "input", submitOnEnter = true},
-    confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm"},
+    confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm", stateText = true},
     dropdown          = {add = "addDropdown", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input"},
     list              = {add = "addList", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input"},
 }
@@ -312,6 +313,28 @@ local function resolveColor(name, field)
     return color
 end
 
+local function checkStateText(text)
+    if type(text[1]) ~= "string" then
+        return nil, "text: the first item must be a string"
+    end
+
+    for i = 2, #text do
+        if type(text[i]) ~= "string" then
+            return nil, "text: state keys must be strings"
+        end
+    end
+
+    local rest = text[1]:gsub("%%%%", "")
+    local others, count = rest:gsub("%%s", "")
+    if others:find("%", 1, true) then
+        return nil, "text: only %s and %% are supported"
+    end
+    if count ~= #text - 1 then
+        return nil, ("text: %d '%%s' for %d keys"):format(count, #text - 1)
+    end
+    return true
+end
+
 --- Translate parts of the template into propertie table for Basalt 
 --- used in add functions on parents
 --- @param parent table Parent Basalt element
@@ -322,7 +345,13 @@ end
 local function buildProperties(parent, data, typeData)
     local default = typeData.defaults or {}
 
-    if data.text ~= nil and type(data.text) ~= "string" then
+    local text = data.text
+
+    if type(text) == "table" and typeData.stateText then
+        local textOk, textError = checkStateText(text)
+        if not textOk then return nil, textError end
+        text = nil
+    elseif text ~= nil and type(text) ~= "string" then
         return nil, "text: string expected"
     end
 
@@ -330,7 +359,7 @@ local function buildProperties(parent, data, typeData)
         return nil, "text: not used by a list"
     end
 
-    local properties = {name = data.name, text = data.text}
+    local properties = {name = data.name, text = text}
 
     if data.position ~= nil then
         if type(data.position) ~= "table" then
@@ -523,6 +552,14 @@ function Element:_init(typeData, parent, data, manager, form)
     self.name = data.name
     self.type = data.type
     self.basaltElement = parent[typeData.add](parent, properties)
+
+    if type(data.text) == "table" then
+        self.manager = manager
+        self.textFormat = data.text[1]
+        self.textKeys = {table.unpack(data.text, 2)}
+        self:refresh()
+    end
+
     self.valueAccess = typeData.value
 
     if typeData.setup then
@@ -657,6 +694,17 @@ function Element:isEmpty()
     local value = self:getValue()
     if self.type == "checkbox" then return not value end
     return value == nil or value == ""
+end
+
+function Element:refresh()
+    if not self.textKeys then return end
+
+    local values = {}
+    for i, key in ipairs(self.textKeys) do
+        local value = self.manager:getState(key)
+        values[i] = value == nil and "" or tostring(value)
+    end
+    self:setText(self.textFormat:format(table.unpack(values)))
 end
 
 return Element

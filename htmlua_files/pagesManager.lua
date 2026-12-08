@@ -169,6 +169,7 @@ function PageManager:showPage(pageName)
     end
 
     self.current = pageName
+    self:refresh()
     return true
 end
 
@@ -181,6 +182,7 @@ function PageManager:setState(key, value)
         error("PageManager:setState: key must be a non-empty string", 2)
     end
     self.state[key] = value
+    if self.built then self:refresh() end
     return self
 end
 
@@ -197,6 +199,12 @@ function PageManager:run()
     else
         error("PageManager:run: Can't start basalt, the pages aren't builded yet", 2)
     end
+end
+
+--- Update the display of the current page
+function PageManager:refresh()
+    if not self.built then error("PageManager:refresh: the pages aren't built yet", 2) end
+    self.pages[self.current]:refresh()
 end
 
 return PageManager

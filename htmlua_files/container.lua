@@ -239,5 +239,12 @@ function Container:check()
     return true
 end
 
+--- update the display of the container's content
+function Container:refresh()
+    for _, child in ipairs(self.children) do
+        child:refresh()
+    end
+end
+
 
 return Container
