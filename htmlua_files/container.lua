@@ -212,7 +212,7 @@ function Container:clear()
     if self.messageLabel then self.messageLabel:setText("") end
 end
 
---- Form : check the required inputs
+--- Form : check the required inputs and number min/max
 --- @return boolean ok
 --- @return string|nil message Message about the first empty required input
 function Container:check()
@@ -221,8 +221,18 @@ function Container:check()
     end
 
     for _, input in ipairs(self.inputs) do
-        if input.basaltElement.visible and input.required and input:isEmpty() then
-            return false, input.name .. " is empty"
+        if input.basaltElement.visible then
+            if input.required and input:isEmpty() then
+                return false, input.name .. " is empty"
+            elseif input.type == "number" and not input:isEmpty() then
+                local value = input:getValue()
+                if input.min and value < input.min then
+                    return false, ("%s must be at least %s"):format(input.name, input.min)
+                end
+                if input.max and value > input.max then
+                    return false, ("%s must be at most %s"):format(input.name, input.max)
+                end
+            end
         end
     end
 
