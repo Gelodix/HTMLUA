@@ -478,6 +478,22 @@ local function joinForm(self, typeData, form, bound)
             end
         end
         form.inputs[#form.inputs + 1] = self
+        self.basaltElement:onKey(function(_, key)
+            if key ~= keys.tab then return end
+            local inputs = form.inputs
+            for i, input in ipairs(inputs) do
+                if input == self then
+                    for offset = 1, #inputs - 1 do
+                        local nextElement = inputs[(i + offset - 1) % #inputs + 1].basaltElement
+                        if nextElement.visible then
+                            nextElement:focus()
+                            return
+                        end
+                    end
+                    return
+                end
+            end
+        end)
         if typeData.submitOnEnter and not bound.onEnter then
             self.basaltElement:onEnter(function() form:confirm() end)
         end
