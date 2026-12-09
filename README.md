@@ -160,6 +160,14 @@ A `page`, a `container` or a `form` taller than its content area does not scroll
 |`scrollable`|`boolean`; the user can scroll the content with the mouse wheel or the scrollbar|
 |`scrollbar`|`"auto"` (default) shows the bar only when the content overflows, `"always"` or `"hidden"`|
 
+```lua
+{type = "container", position = {x = 2, y = 2}, size = {x = 30, y = 10}, scrollable = true, content = {...}}
+```
+
+THe container that scrolls is the one that holds the content, not the tall element inside. To scroll a long page, make the `page` scrollable.
+
+In a scrollable form, `Tab` scrolls to the focused input.
+
 ### Elements
 
 |Type|Description|
