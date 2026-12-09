@@ -245,4 +245,77 @@ function TableModel.validate(rule, valueType, text, current)
      return false, "Cannot edit a " .. tostring(valueType)
 end
 
+--- Check if a non empty table is a branch.
+local function isBranch(value)
+    return type(value) == "table" and next(value) ~= nil
+end
+
+--- check if both values are the same leaf, empty tables are the same.
+local function sameLeaf(a, b)
+    if type(a) == "table" and type(b) == "table" then 
+        return next(a) == nil and next(b) == nil 
+    end
+    return a == b
+end
+
+--- get the value of a key in a branch, nil if not a branch
+local function child(value, branch, key)
+    if branch then return value[key] end
+    return nil
+end
+
+local function addChange(out, path, schema, old, new)
+    out[#out + 1] = {
+        path = TableModel.pathString(path),
+        old = old,
+        new = new,
+        restart = TableModel.inherited(schema, path, "restart") == true,
+    }
+end
+
+local function diff(old, new, path, schema, out, stack)
+    local oldBranch, newBranch = isBranch(old), isBranch(new)
+
+    if (oldBranch and stack[old]) or (newBranch and stack[new]) then return end
+    if not oldBranch and not newBranch then
+        if not sameLeaf(old, new) then addChange(out, path, schema, old, new) end
+        return
+    end
+
+    if not oldBranch and old ~= nil and type(old) ~= "table" then addChange(out, path, schema, old, nil) end
+    if not newBranch and new ~= nil and type(new) ~= "table" then addChange(out, path, schema, nil, new) end
+
+    local keys = {}
+    if oldBranch then
+        stack[old] = true
+        for key in pairs(old) do keys[key] = true end
+    end
+
+    if newBranch then
+        stack[new] = true
+        for key in pairs(new) do keys[key] = true end
+    end
+
+    for _, key in ipairs(TableModel.sortedKeys(keys)) do
+        path[#path + 1] = key
+        diff(child(old, oldBranch, key), child(new, newBranch, key), path, schema, out, stack)
+        path[#path] = nil
+    end
+
+    if oldBranch then stack[old] = nil end
+    if newBranch then stack[new] = nil end
+end
+
+--- Returns a list of the leaf values that differ between two tables, in key order.
+--- `restart` comes from the schema of the value or of one if its parents.
+--- @param old table
+--- @param new table
+--- @param schema table|nil
+--- @return table[] changes {path = "a.b", old = ..., new = ..., restart = boolean}
+function TableModel.changes(old, new, schema)
+    local out = {}
+    diff(old, new, {}, schema, out, {})
+    return out
+end
+
 return TableModel
