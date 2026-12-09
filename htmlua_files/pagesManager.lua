@@ -173,7 +173,6 @@ function PageManager:showPage(pageName)
     end
 
     self.current = pageName
-    self:refresh()
     if pageName ~= previous then self.pages[pageName]:_pageShown() end
     return true
 end
@@ -189,7 +188,7 @@ function PageManager:setState(key, value)
     self.state[key] = value
     if self.built then
         for _, element in ipairs(self.stateUsers[key] or {}) do
-            element:refresh()
+            if element:isShown() then element:refresh() end
         end
     end
     return self
@@ -229,6 +228,9 @@ function PageManager:find(name)
     return nil
 end
 
+--- Register an element that displays a state key
+--- @param key string The key used by the element
+--- @param element Element The element to register
 function PageManager:_watchState(key, element)
     local users = self.stateUsers[key]
     if not users then

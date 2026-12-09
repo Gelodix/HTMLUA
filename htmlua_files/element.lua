@@ -669,14 +669,26 @@ function Element:find(name)
     return nil
 end
 
---- Set the element visible
+--- Set the element visible and update its state texts
 function Element:show()
     self.basaltElement:setVisible(true)
+    self:refresh()
 end
 
 --- Set the element hidden
 function Element:hide()
     self.basaltElement:setVisible(false)
+end
+
+--- Tell if the element and all its parents are visible
+--- @return boolean shown
+function Element:isShown()
+    local node = self.basaltElement
+    while node do
+        if not node.visible then return false end
+        node = rawget(node, "parent")
+    end
+    return true
 end
 
 --- Get the text of the element
