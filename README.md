@@ -322,7 +322,7 @@ manager:setState("user", "John"):setState("messageCount", 4)
 
 Each `%s` gets replaced by the value of the matching key. A missing value is shown as empty. Use `%%` to write a `%`. No other format is supported, and the number of `%s` must match the number of keys.
 
-`setState` can be used before or after `build`. It updates the current page. The other pages are updated when they are shown.
+`setState` can be used before or after `build`. It updates the elements that display the key. An element that is not shown (hidden, or on another page) is updated when it is shown again, so its `getText()` can be outdated until then.
 
 > Always change the state with `setState`: writing in `manager.state` directly does not update the display.
 >
@@ -504,9 +504,10 @@ or if Basalt cannot be found.
 |`manager:build()`|Builds the pages. Returns `true`, or `false, message` if the pages could not be built.|
 |`manager:showPage(name)`|Shows a page and hides the others. Returns `true` or `false, message` if the page does not exist. Only after `build`|
 |`manager:run()`|Starts the Basalt event loop. Only after `build`|
-|`manager:setState(key, value)`|Changes a [state](#state) value and updates the current page. `nil` removes the value. Returns the manager|
+|`manager:setState(key, value)`|Changes a [state](#state) value and updates the elements that display it. `nil` removes the value. Returns the manager|
 |`manager:getState(key)`|Returns a state value|
 |`manager:refresh()`|Updates the display of the current page. Only after `build`|
+|`manager:find(name)`|Returns the first element found with this name in any page, or `nil`. Names are only unique in a page: with the same name on two pages, any of them can be returned. Only after `build`|
 
 Calling a method at the wrong time throws an error.
 
@@ -522,14 +523,14 @@ After `build`, you can also read:
 |Method|Description|
 |---|---|
 |`element:find(name)`|Returns the first element found with this name, searching the element and its content, or `nil`|
-|`element:show()`|Shows the element|
+|`element:show()`|Shows the element and updates the texts that use the state|
 |`element:hide()`|Hides the element|
 |`element:getText()`|Returns the text. For elements that have text|
 |`element:setText(text)`|Changes the text. For elements that have text|
 |`element:getValue()`|Returns the value. For elements that have one. See [Values](#values)|
 |`element:setValue(value)`|Changes the value. For elements that have one. See [values](#values)|
 |`element:setItems(items)`|Replaces the items of a `dropdown` or a `list`. `items` has the same format as the [`items` field](#elements). The selected value is kept if its item still exists. Does not run `onChange`|
-
+|`element:isShown()`|Returns `true` if the element and all its parents are visible|
 
 Forms also have these methods:
 
