@@ -207,4 +207,17 @@ function PageManager:refresh()
     self.pages[self.current]:refresh()
 end
 
+--- Search an element by its name in every page
+--- Throw a error if used before build()
+--- @param name string Searched name
+--- @return Element|nil element The first element found with this name
+function PageManager:find(name)
+    if not self.built then error("PageManager:find: the pages aren't built yet", 2) end
+    for _, page in pairs(self.pages) do
+        local found = page:find(name)
+        if found then return found end
+    end
+    return nil
+end
+
 return PageManager
