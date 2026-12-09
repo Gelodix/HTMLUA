@@ -183,4 +183,66 @@ function TableModel.isFree(rule, value, default)
     return type(value) == "table" and type(default) == "table" and next(default) == nil
 end
 
+--- Parse a number, refusing hexadecimal, NaN and infinity.
+--- "," is accepted as decimal separator
+--- @param text string
+--- @return number|nil number
+local function parseNumber(text)
+    text = text:match("^%s*(.-)%s*$"):gsub(",", ".")
+    if text == "" or text:find("[xX]") then return nil end
+
+    local number = tonumber(text)
+    if number == nil or number ~= number then return nil end
+    if number == math.huge or number == -math.huge then return nil end
+    return number
+end
+
+--- Check a text typed by the user and convert it to the value to store
+--- Returns true and the new value, or false and an error message.
+--- @param rule table|nil Schema rule of the value (min, max, minLength, ...)
+--- @param valueType string "number", "integer" or "string"
+--- @param text string Text of the input
+--- @param current any Current value, returned when nothing changes
+--- @return boolean ok
+--- @return any ValueOrMessage
+function TableModel.validate(rule, valueType, text, current)
+    rule = rule or {}
+
+    if rule.hidden and text == "" then return true, current end
+    if valueType == "number" or valueType == "integer" then
+        local number = parseNumber(text)
+        if number == nil then return false, "Number expected" end
+        if valueType == "integer" and number % 1 ~= 0 then 
+            return false, "Integer expected"
+        end
+        if rule.min and number < rule.min then
+            return false, "Minimum is " .. rule.min
+        end
+
+        if rule.max and number > rule.max then
+            return false, "Maximum is " .. rule.max
+        end
+        return true, number
+    end
+
+    if valueType == "string" then
+        if rule.minLength and #text < rule.minLength then
+            return false, "At least " .. rule.minLength .. "characters"
+        end
+
+        if rule.maxLength and #text > rule.maxLength then
+            return false, "At most " .. rule.maxLength .. "characters"
+        end
+
+        if rule.pattern then
+            local ok, found = pcall(string.find, text, rule.pattern)
+            if not ok then return false, "Invalid pattern in the schema" end
+            if not found then return false, "Invalid format" end
+        end
+        return true, text
+     end
+
+     return false, "Cannot edit a " .. tostring(valueType)
+end
+
 return TableModel
