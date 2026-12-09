@@ -593,6 +593,7 @@ function Element:_init(typeData, parent, data, manager, form)
         self.manager = manager
         self.textFormat = data.text[1]
         self.textKeys = {table.unpack(data.text, 2)}
+        for _, key in ipairs(self.textKeys) do manager:_watchState(key, self) end
         self:refresh()
     end
 

@@ -13,6 +13,7 @@ local Container = require(modulePrefix .. "container")
 --- @field current string|nil Current page's name
 --- @field built boolean true once the pages are builded
 --- @field state table<string, any> State usable in any function
+--- @field stateUsers table<string, table> Table of state's keys and elements using them
 local PageManager = {}
 PageManager.__index = PageManager
 
@@ -97,6 +98,7 @@ function PageManager.new(basalt, template, functions)
     end
 
     self.state = {}
+    self.stateUsers = {}
     self.basalt = basalt
     self.basaltMainFrame = basalt.getMainFrame()
     self.template = template
@@ -122,6 +124,7 @@ function PageManager:build()
     local pages, buildError = buildPages(root, self)
     if not pages then
         root:destroy()
+        self.stateUsers = {}
         return false, buildError
     end
 
@@ -184,7 +187,11 @@ function PageManager:setState(key, value)
         error("PageManager:setState: key must be a non-empty string", 2)
     end
     self.state[key] = value
-    if self.built then self:refresh() end
+    if self.built then
+        for _, element in ipairs(self.stateUsers[key] or {}) do
+            element:refresh()
+        end
+    end
     return self
 end
 
@@ -220,6 +227,15 @@ function PageManager:find(name)
         if found then return found end
     end
     return nil
+end
+
+function PageManager:_watchState(key, element)
+    local users = self.stateUsers[key]
+    if not users then
+        users = {}
+        self.stateUsers[key] = users
+    end
+    users[#users + 1] = element
 end
 
 return PageManager
