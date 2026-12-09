@@ -151,11 +151,21 @@ Containers hold other elements listed in their `content` field. Positions are re
 A `container` or a `form` without `size` gets the default size of a Basalt frame.
 So you might want to define it.
 
+### Scrolling
+
+A `page`, a `container` or a `form` taller than its content area does not scroll by default. The part outside is cut.
+
+|Field|Description|
+|---|---|
+|`scrollable`|`boolean`; the user can scroll the content with the mouse wheel or the scrollbar|
+|`scrollbar`|`"auto"` (default) shows the bar only when the content overflows, `"always"` or `"hidden"`|
+
 ### Elements
 
 |Type|Description|
 |---|---|
 |`label`| A simple text element|
+|`paragraph`|A text that wraps by itself and fits the width of its parent.|
 |`button`| A button, blue by default|
 |`input`|A text field|
 |`number`|A field for numbers|
@@ -212,6 +222,20 @@ On an empty field, they start from 0.
 
 A `dropdown` shows its `text` while nothing is selected. It only accepts `size.x`: its height follows its items.
 A `list` does not accept `text`.
+
+`paragraph` accepts the following fields:
+
+|Field|Description|
+|---|---|
+|`margin`|Empty cells kept on the left, the top and the right. `1` by default, `0` for none.|
+
+Unlike a `label`, a `paragraph` wraps its text on several lines. Without `position`, it starts at `margin` from the top left. Without `size.x`, its width goes to the right margin of its parent. Its height follows the number of line, unless `size.y` is given: the extra lines are then cut. A `\n` in the text starts a new line.
+
+A `paragraph` can display [state values](#state) and its height follows the new text.
+
+> The width is computed when the pages are built. It does not follow a later resize of the parent.
+>
+> A text longer than the page runs below the bottom. Set `size.y to cut it or make the page [scrollable](#scrolling)`
 
 #### Values
 
@@ -278,7 +302,7 @@ All functions must be added before `build`, which fails if the template uses an 
 
 The manager keeps a state: values identified by a key, that texts can display.
 
-A `label`, a `button` or a `confirmFormButton` accepts a list as `text`: a format followed by state keys.
+A `label`, a `paragraph`, a `button` or a `confirmFormButton` accepts a list as `text`: a format followed by state keys.
 
 ```lua
 {type = "label", text = {"Hello %s, you have %s messages", "user", "messageCount"}}
