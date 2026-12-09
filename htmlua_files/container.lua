@@ -11,10 +11,10 @@ local Container = setmetatable({}, {__index = Element})
 Container.__index = Container
 
 Container.TYPES = {
-    container = {add = "addFrame", fields = {"content"}},
-    page      = {add = "addFrame", fields = {"content"}, fill = true},
+    container = {add = "addFrame", fields = {"content", "scrollable", "scrollbar"}},
+    page      = {add = "addFrame", fields = {"content", "scrollable", "scrollbar"}, fill = true},
     form      = {add = "addFrame", form = true,
-                fields = {"content", "confirmFunction", "onConfirm", "messageLabel", "clearOnConfirm"}},
+                fields = {"content", "confirmFunction", "onConfirm", "messageLabel", "clearOnConfirm", "scrollable", "scrollbar"}},
 }
 
 --- Build a child with the right class, a container will build itself its childs

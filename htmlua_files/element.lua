@@ -431,6 +431,19 @@ local function buildProperties(parent, data, typeData)
         properties.checked = data.checked
     end
 
+    if typeData.add == "addFrame" then
+        if data.scrollable ~= nil and type(data.scrollable) ~= "boolean" then
+            return nil, "scrollable: boolean expected"
+        end
+
+        local mode = data.scrollbar
+        if mode ~= nil and mode ~= "auto" and mode ~= "always" and mode ~= "hidden" then
+            return nil, "scrollbar: 'auto', 'always' or 'hidden' expected"
+        end
+        properties.scrollable = data.scrollable
+        properties.scrollbar = mode
+    end
+
     return properties
 end
 
@@ -534,6 +547,11 @@ local function joinForm(self, typeData, form, bound)
                         local nextElement = inputs[(i + offset - 1) % #inputs + 1].basaltElement
                         if nextElement.visible then
                             nextElement:focus()
+                            local ancestor = rawget(nextElement, "parent")
+                            while ancestor do
+                                if ancestor.scrollable then ancestor:ensureVisible(nextElement) end
+                                ancestor = rawget(ancestor, "parent")
+                            end
                             return
                         end
                     end
