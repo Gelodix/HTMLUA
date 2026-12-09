@@ -30,6 +30,11 @@ local CHOICE_FIELDS = {
     "items", "selected", "onChange", "onSelect", "inForm", "required",
 }
 
+-- Extra fields accepted by the paragraphs
+local PARAGRAPH_FIELDS = {
+    "margin",
+}
+
 -- getter and setter for text inputs
 local TEXT_VALUE = {
     get = function(element) return element.basaltElement:getText() end,
@@ -249,6 +254,7 @@ end
 --   submitOnEnter  Define if the element can submit the form with an Enter event
 --   pattern        pattern imposed by the type, used if the template gives none
 --   stateText      the text can use state values
+--   wrap           the text wraps, the width is taken from the parent
 Element.TYPES = {
     label             = {add = "addLabel", stateText = true},
     button            = {add = "addButton", defaults = {background = "blue"}, stateText = true},
@@ -258,6 +264,7 @@ Element.TYPES = {
     confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm", stateText = true},
     dropdown          = {add = "addDropdown", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input"},
     list              = {add = "addList", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input"},
+    paragraph         = {add = "addLabel", fields = PARAGRAPH_FIELDS, stateText = true, wrap = true}
 }
 
 --- Describe a element for error messages
@@ -383,6 +390,17 @@ local function buildProperties(parent, data, typeData)
     elseif typeData.fill then
         properties.width = parent.width
         properties.height = parent.height
+    end
+
+    if typeData.wrap then
+        local margin = data.margin or 1
+        if type(margin) ~= "number" or margin < 0 or margin % 1 ~= 0 then
+            return nil, "margin: positive integer or 0 expected"
+        end
+        properties.x = properties.x or 1 + margin
+        properties.y = properties.y or 1 + margin
+        properties.width = properties.width
+            or math.max(1, parent.width - properties.x + 1 - margin)
     end
 
     local colorError
@@ -696,6 +714,7 @@ function Element:isEmpty()
     return value == nil or value == ""
 end
 
+--- Update the display of the element.
 function Element:refresh()
     if not self.textKeys then return end
 
