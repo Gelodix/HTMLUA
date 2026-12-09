@@ -744,4 +744,8 @@ function Element:refresh()
     self:setText(self.textFormat:format(table.unpack(values)))
 end
 
+function Element:_pageShown()
+    if self.onPageShown then self:onPageShown() end
+end
+
 return Element

@@ -246,5 +246,12 @@ function Container:refresh()
     end
 end
 
+function Container:_pageShown()
+    Element._pageShown(self)
+    for _, child in ipairs(self.children) do
+        child:_pageShown()
+    end
+end
+
 
 return Container

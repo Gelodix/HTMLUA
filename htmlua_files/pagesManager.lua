@@ -160,6 +160,7 @@ function PageManager:showPage(pageName)
     if not self.built then error("PageManager:showPage: the pages aren't built yet", 2) end
     if not self.pages[pageName] then return false, ("no page named '%s'"):format(tostring(pageName)) end
 
+    local previous = self.current
     for name, page in pairs(self.pages) do
         if name == pageName then
             page:show()
@@ -170,6 +171,7 @@ function PageManager:showPage(pageName)
 
     self.current = pageName
     self:refresh()
+    if pageName ~= previous then self.pages[pageName]:_pageShown() end
     return true
 end
 
