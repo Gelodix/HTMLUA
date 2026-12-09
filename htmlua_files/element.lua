@@ -183,6 +183,28 @@ local function setupNumber(self, data)
     return true
 end
 
+--- Convert a color's name as string into a CC color, also check if the result is a number
+--- to avoid to return function from the colors table
+--- @param name string|nil Name of the color
+--- @param field string Name of the field for error messages
+--- @return number|nil color The color, or nil if name is nil 
+--- @return string|nil message Message if the color's name in unknown
+local function resolveColor(name, field)
+    if name == nil then return nil end
+    local color = colors[name]
+    if type(color) ~= "number" then
+        return nil, ("%s: unknown color '%s'"):format(field, tostring(name))
+    end
+    return color
+end
+
+local ITEM_COLORS = {
+    foreground = "fg",
+    background = "bg",
+    selectedForeground = "selectedFg",
+    selectedBackground = "selectedBg",
+}
+
 local function normalizeItems(items)
     if type(items) ~= "table" then
         return nil, "items: table expected"
@@ -212,7 +234,15 @@ local function normalizeItems(items)
             return nil, ("items: duplicate value '%s'"):format(tostring(value))
         end
         seen[value] = true
-        normalized[i] = {text = item.text, value = value}
+
+        local entry = {text = item.text, value = value}
+        for field, target in pairs(ITEM_COLORS) do
+            local color, colorError = resolveColor(item[field], ("items: #%d %s"):format(i, field))
+            if colorError then return nil, colorError end
+            entry[target] = color
+        end
+
+        normalized[i] = entry
     end
     return normalized
 end
@@ -302,22 +332,6 @@ local function checkFields(data, typeData)
         end
     end
     return true
-end
-
-
---- Convert a color's name as string into a CC color, also check if the result is a number
---- to avoid to return function from the colors table
---- @param name string|nil Name of the color
---- @param field string Name of the field for error messages
---- @return number|nil color The color, or nil if name is nil 
---- @return string|nil message Message if the color's name in unknown
-local function resolveColor(name, field)
-    if name == nil then return nil end
-    local color = colors[name]
-    if type(color) ~= "number" then
-        return nil, ("%s: unknown color '%s'"):format(field, tostring(name))
-    end
-    return color
 end
 
 local function checkStateText(text)

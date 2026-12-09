@@ -231,6 +231,8 @@ On an empty field, they start from 0.
 A `dropdown` shows its `text` while nothing is selected. It only accepts `size.x`: its height follows its items.
 A `list` does not accept `text`.
 
+An item can also have `foreground`, `background`, `selectedForeground` and `selectedBackground` (color names) to color its line.
+
 `paragraph` accepts the following fields:
 
 |Field|Description|
