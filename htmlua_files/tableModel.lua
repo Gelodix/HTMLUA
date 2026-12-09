@@ -103,4 +103,84 @@ function TableModel.get(root, path)
     return node
 end
 
+--- Check if a shema key (already split) match a path. A "*" matches one level.
+--- @param pattern any
+--- @param path any
+--- @return boolean
+local function matches(pattern, path)
+    if #pattern ~= #path then return false end
+    for index, part in ipairs(pattern) do
+        if part ~= "*" and part ~= tostring(path[index]) then return false end
+    end
+    return true
+end
+
+--- Check if the pattern `a` is more precise than `b`.
+--- Both must match the same path, and onlty differ by the use of "*" 
+local function morePrecise(a, b)
+    for index = 1, #a do
+        if a[index] ~= b[index] then return a[index] ~= "*" end
+    end
+    return false
+end
+
+--- Find the rule of the schema for a path. An exact path beats a wildcard, 
+--- and when two wildcard rules match, the one with the exact key on the left wins.
+--- @param schema table|nil Keys are paths written with dots, "*" is one level
+--- @param path any[]
+--- @return table|nil rule
+function TableModel.findRule(schema, path)
+    if not schema then return nil end
+
+    local bestRule, bestPattern
+    for key, rule in pairs(schema) do
+        local pattern = TableModel.parsePath(key)
+        if matches(pattern, path) and (not bestPattern or morePrecise(pattern, bestPattern)) then
+            bestRule, bestPattern = rule, pattern
+        end
+    end
+    return bestRule
+end
+
+--- Find the value of a rule field for a path.
+--- @param schema table|nil
+--- @param path any[]
+--- @param field string
+--- @return any value
+function TableModel.inherited(schema, path, field)
+    for length = #path, 0, -1 do
+        local parent = {table.unpack(path, 1, length)}
+        local rule = TableModel.findRule(schema, parent)
+        if rule and rule[field] ~= nil then return rule[field] end
+    end
+    return nil
+end
+
+--- get the type used to edit a value: "number", "integer", "string", "boolean" or "table".
+--- @param rule table|nil
+--- @param value any
+--- @param default any
+--- @return string|nil type nil if nothing tells it
+function TableModel.typeOf(rule, value,default)
+    if rule and rule.type then return rule.type end
+
+    if value == false and rule and rule.nullable and default ~= nil then
+        return type(default)
+    end
+
+    if value ~= nil then return type(value) end
+    if default ~= nil then return type(default) end
+    return nil
+end
+
+--- Check if the entries of this table can be added, renamed and deleted
+--- @param rule table|nil
+--- @param value any
+--- @param default any
+--- @return boolean free
+function TableModel.isFree(rule, value, default)
+    if rule and rule.free ~= nil then return rule.free == true end
+    return type(value) == "table" and type(default) == "table" and next(default) == nil
+end
+
 return TableModel
