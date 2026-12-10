@@ -11,10 +11,10 @@ local Container = setmetatable({}, {__index = Element})
 Container.__index = Container
 
 Container.TYPES = {
-    container = {add = "addFrame", fields = {"content", "scrollable", "scrollbar"}},
-    page      = {add = "addFrame", fields = {"content", "scrollable", "scrollbar"}, fill = true},
+    container = {add = "addFrame", fields = {"content", "scrollable", "scrollbar", "onShow", "onHide"}},
+    page      = {add = "addFrame", fields = {"content", "scrollable", "scrollbar", "onShow", "onHide"}, fill = true},
     form      = {add = "addFrame", form = true,
-                fields = {"content", "confirmFunction", "onConfirm", "messageLabel", "clearOnConfirm", "scrollable", "scrollbar"}},
+                fields = {"content", "confirmFunction", "onConfirm", "messageLabel", "clearOnConfirm", "scrollable", "scrollbar", "onShow", "onHide"}},
 }
 
 --- Build a child with the right class, a container will build itself its childs
@@ -83,6 +83,12 @@ function Container.new(parent, data, manager, form)
     local self = setmetatable({}, Container)
     local ok, initError = self:_init(typeData, parent, data, manager)
     if not ok then return fail(initError) end
+
+    for _, field in ipairs({"onShow", "onHide"}) do
+        local call, actionError = Element._resolveAction(data[field], manager)
+        if call == nil then return fail(field .. ": " .. actionError) end
+        self[field] = call or nil
+    end
 
 
     if typeData.form then
@@ -246,12 +252,43 @@ function Container:refresh()
     end
 end
 
-function Container:_pageShown()
-    Element._pageShown(self)
+local function visibleChildren(self)
+    local list = {}
     for _, child in ipairs(self.children) do
-        child:_pageShown()
+        if child.basaltElement.visible then list[#list+1] = child end
+    end
+    return list
+end
+
+function Container:_pageShown()
+    local children = visibleChildren(self)
+
+    Element._pageShown(self)
+    if self.onShow then self.onShow(self) end
+
+    if not self:isShown() then return end
+    for _, child in ipairs(children) do
+        if child.basaltElement.visible then child:_pageShown() end
     end
 end
 
+function Container:_pageHidden()
+    for _, child in ipairs(visibleChildren(self)) do
+        child:_pageHidden()
+    end
+    if self.onHide then self.onHide(self) end
+end
+
+function Container:show()
+    local wasShown = self:isShown()
+    Element.show(self)
+    if not wasShown and self:isShown() then self:_pageShown()end
+end
+
+function Container:hide()
+    local wasShown = self:isShown()
+    Element.hide(self)
+    if wasShown then self:_pageHidden()end
+end
 
 return Container

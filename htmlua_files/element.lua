@@ -817,4 +817,9 @@ function Element:_pageShown()
     if self.onPageShown then self:onPageShown() end
 end
 
+--- nothing to do for a simple element
+function Element:_pageHidden()
+
+end
+
 return Element

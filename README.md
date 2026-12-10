@@ -151,6 +151,13 @@ Containers hold other elements listed in their `content` field. Positions are re
 A `container` or a `form` without `size` gets the default size of a Basalt frame.
 So you might want to define it.
 
+|Field|Description|
+|---|---|
+|`onShow`|[Action](#functions) run when it becomes visible: page change (including the default page at build)  or `element:show()`|
+|`onHide`|[Action](#functions) run when it stop being visible|
+
+A hidden container is not notified when its page is shown.
+
 ### Scrolling
 
 A `page`, a `container` or a `form` taller than its content area does not scroll by default. The part outside is cut.

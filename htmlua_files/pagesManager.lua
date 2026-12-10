@@ -1,5 +1,6 @@
 local modulePrefix = (...):match("^(.-)[^%./]+$") or ""
 local Container = require(modulePrefix .. "container")
+local Element = require(modulePrefix .. "element")
 
 
 --- @class PageManager
@@ -166,14 +167,17 @@ function PageManager:showPage(pageName)
     local previous = self.current
     for name, page in pairs(self.pages) do
         if name == pageName then
-            page:show()
+            Element.show(page)
         else
-            page:hide()
+            Element.hide(page)
         end
     end
 
     self.current = pageName
-    if pageName ~= previous then self.pages[pageName]:_pageShown() end
+    if pageName ~= previous then 
+        if previous then self.pages[previous]:_pageHidden() end
+        self.pages[pageName]:_pageShown() 
+    end
     return true
 end
 
