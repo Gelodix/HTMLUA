@@ -245,7 +245,19 @@ A `paragraph` can display [state values](#state) and its height follows the new 
 
 > The width is computed when the pages are built. It does not follow a later resize of the parent.
 >
-> A text longer than the page runs below the bottom. Set `size.y to cut it or make the page [scrollable](#scrolling)`
+> A text longer than the page runs below the bottom. Set `size.y to cut it or make the page [scrollable](#scrolling)
+
+#### Disabling
+
+`button`, `confirmFormButton`, `input`, `number`, `checkbox`, `dropdown` and `list` accept the following field:
+
+|Field|Description|
+|---|---|
+|`enabled`|`boolean`, `true` by default. A disabled element is greyed out and ignores the mouse and the keyboard.|
+
+Tab skips disabled inputs. THeyr value can still be changed from lua.
+
+> A disabled input stays in its form: if it is `required` and empty, the form can't be accepted
 
 #### Values
 
@@ -533,6 +545,8 @@ After `build`, you can also read:
 |`element:setValue(value)`|Changes the value. For elements that have one. See [values](#values)|
 |`element:setItems(items)`|Replaces the items of a `dropdown` or a `list`. `items` has the same format as the [`items` field](#elements). The selected value is kept if its item still exists. Does not run `onChange`|
 |`element:isShown()`|Returns `true` if the element and all its parents are visible|
+|`element:setEnabled(enabled)`|Enables or disables a button or an input. Throws an error on the other elements. See [Disabling](#disabling)|
+|`element:isEnabled()`|Returns `false` if the element is disabled|
 
 Forms also have these methods:
 

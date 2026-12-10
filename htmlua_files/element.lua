@@ -285,15 +285,16 @@ end
 --   pattern        pattern imposed by the type, used if the template gives none
 --   stateText      the text can use state values
 --   wrap           the text wraps, the width is taken from the parent
+--   canDisable     accepts the 'enabled' field and setEnabled
 Element.TYPES = {
     label             = {add = "addLabel", stateText = true},
-    button            = {add = "addButton", defaults = {background = "blue"}, stateText = true},
-    input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input", submitOnEnter = true},
-    checkbox          = {add = "addCheckbox", fields = CHECKBOX_FIELDS, events = {"onChange"}, value = CHECKBOX_VALUE, formRole = "input"},
-    number            = {add = "addInput", fields = NUMBER_FIELDS, events = {"onEnter", "onChange"}, value = NUMBER_VALUE, setup = setupNumber, formRole = "input", submitOnEnter = true},
-    confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm", stateText = true},
-    dropdown          = {add = "addDropdown", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input"},
-    list              = {add = "addList", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input"},
+    button            = {add = "addButton", defaults = {background = "blue"}, stateText = true, canDisable = true},
+    input             = {add = "addInput", fields = INPUT_FIELDS, events = {"onEnter", "onChange"}, value = TEXT_VALUE, formRole = "input", submitOnEnter = true, canDisable = true},
+    checkbox          = {add = "addCheckbox", fields = CHECKBOX_FIELDS, events = {"onChange"}, value = CHECKBOX_VALUE, formRole = "input", canDisable = true},
+    number            = {add = "addInput", fields = NUMBER_FIELDS, events = {"onEnter", "onChange"}, value = NUMBER_VALUE, setup = setupNumber, formRole = "input", submitOnEnter = true, canDisable = true},
+    confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm", stateText = true, canDisable = true},
+    dropdown          = {add = "addDropdown", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input", canDisable = true},
+    list              = {add = "addList", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input", canDisable = true},
     paragraph         = {add = "addLabel", fields = PARAGRAPH_FIELDS, stateText = true, wrap = true}
 }
 
@@ -326,11 +327,13 @@ local function checkFields(data, typeData)
     local allowed = {}
     for _, field in ipairs(COMMON_FIELDS) do allowed[field] = true end
     for _, field in ipairs(typeData.fields or {}) do allowed[field] = true end
+    if typeData.canDisable then allowed.enabled = true end
     for field in pairs(data) do
         if not allowed[field] then
             return nil, ("unknown field '%s'"):format(tostring(field))
         end
     end
+    if typeData.canDisable then allowed.enabled = true end
     return true
 end
 
@@ -559,7 +562,7 @@ local function joinForm(self, typeData, form, bound)
                 if input == self then
                     for offset = 1, #inputs - 1 do
                         local nextElement = inputs[(i + offset - 1) % #inputs + 1].basaltElement
-                        if nextElement.visible then
+                        if nextElement.visible and not nextElement.disabled then
                             nextElement:focus()
                             local ancestor = rawget(nextElement, "parent")
                             while ancestor do
@@ -612,10 +615,18 @@ function Element:_init(typeData, parent, data, manager, form)
     end
 
     self.valueAccess = typeData.value
+    self.canDisable = typeData.canDisable
 
     if typeData.setup then
         local ready, setupError = typeData.setup(self, data)
         if not ready then return nil, setupError end
+    end
+
+    if data.enabled ~= nil then
+        if type(data.enabled) ~= "boolean" then
+            return nil, "enabled: boolean expected"
+        end
+        self:setEnabled(data.enabled)
     end
 
     local bound, bindError = bindEvents(self, data, typeData, manager)
@@ -703,6 +714,37 @@ function Element:isShown()
         node = rawget(node, "parent")
     end
     return true
+end
+
+--- Tell if the element reacts to the user
+--- @return boolean enabled
+function Element:isEnabled()
+    return not self.basaltElement.disabled
+end
+
+function Element:setEnabled(enabled)
+    if not self.canDisable then
+        error(("Element:setEnabled: %s can't be disabled"):format(Element._describe(self)), 2)
+    end
+    if type(enabled) ~= "boolean" then
+        error("Element:setEnabled: boolean expected")
+    end
+
+    if enabled == self:isEnabled() then return end 
+
+    local basaltElement = self.basaltElement
+    if enabled then
+        basaltElement.foreground = self.enabledColors.foreground
+        basaltElement.background = self.enabledColors.background
+    else
+        self.enabledColors = {
+            foreground = basaltElement.foreground,
+            background = basaltElement.background,
+        }
+        basaltElement.foreground = colors.lightGray
+        if basaltElement.background then basaltElement.background = colors.gray end
+    end
+    basaltElement.disabled = not enabled
 end
 
 --- Get the text of the element
