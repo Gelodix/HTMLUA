@@ -36,13 +36,28 @@ local function isAncestor(editor, value)
     return false
 end
 
---- Text of the list line for one key
-local function lineText(editor, key, value, inArray)
+--- Returns the path of a key of the current level
+local function childPath(editor, key)
     local path = {table.unpack(editor.path)}
     path[#path+1] = key
-    local rule = TableModel.findRule(editor.schema, path) or {}
+    return path
+end
 
-    local name = inArray and ("[%s]"):format(tostring(key)) or tostring(key)
+--- Returns the keys of a table of the current level, without the hidden ones
+local function visibleKeys(editor, node)
+    local list = {}
+    for _, key in ipairs(TableModel.sortedKeys(node)) do
+        local rule = TableModel.findRule(editor.schema, childPath(editor, key))
+        if not (rule and rule.hiddenKey) then list[#list+1] = key end
+    end
+    return list
+end
+
+--- Text of the list line for one key
+local function lineText(editor, key, value, inArray)
+    local rule = TableModel.findRule(editor.schema, childPath(editor, key)) or {}
+
+    local name = rule.label or (inArray and ("[%s]"):format(tostring(key)) or tostring(key))
     local kind = type(value)
 
     if kind == "table" then
@@ -78,19 +93,32 @@ local function describe(editor, key)
     if type(key) ~= "string" and type(key) ~= "number" then return nil end
 
     local value = TableModel.get(editor.working, editor.path)[key]
-    local path = {table.unpack(editor.path)}
-    path[#path+1] = key
+    if type(value) == "function" then return nil end
 
+    local path = childPath(editor, key)
     local rule = TableModel.findRule(editor.schema, path) or {}
-
-    if value == false and rule.nullable then return nil end
-    if type(value) == "table" or type(value) == "function" then return nil end
-
     local default = TableModel.get(editor.defaults or {}, path)
-    local valueType = TableModel.typeOf(rule, value, default)
-    if not EDITABLE[valueType] then return nil end
+    local info = {
+        key = key, path = path, value = value, rule = rule, type = TableModel.typeOf(rule, value, default),
+    }
 
-    return {key = key, value = value, rule = rule, type = valueType}
+    if TableModel.inherited(editor.schema, path, "readOnly") then
+        info.widget = "readOnly"
+    elseif value == false and rule.nullable then
+        info.widget = "off"
+    elseif type(value) == "table" then
+        if not rule.nullable then return nil end
+        info.widget = "table"
+    elseif rule.choices then
+        info.widget, info.type = "choice", "choice"
+    elseif info.type == "boolean" then
+        info.widget = "toggle"
+    elseif EDITABLE[info.type] then
+        info.widget = "text"
+    else
+        return nil
+    end
+    return info
 end
 
 --- Show the widgets matching the value of a key, hide them if it can't be edited
@@ -100,23 +128,36 @@ local function showEdit(editor, key)
 
     editor.edited = info
 
-    local isBoolean = info ~= nil and info.type == "boolean"
-    local isText = info ~= nil and not isBoolean
+    
+    local widget = info and info.widget
+    local isText = widget == "text"
     local hasStep = isText and info.type ~= "string" and type(info.rule.step) == "number"
+    local canBeOff = info ~= nil and info.rule.nullable == true and widget ~= "off" and widget ~= "readOnly"
 
     editor.keyLabel.visible = info ~= nil
     editor.input.visible = isText
     editor.set.visible = isText
     editor.minus.visible = hasStep
     editor.plus.visible = hasStep
-    editor.toggle.visible = isBoolean
+    editor.toggle.visible = widget == "toggle" or widget == "choice" or widget == "off"
+    editor.off.visible = canBeOff
     if not info then return end
 
-    editor.keyLabel:setText(("%s (%s)"):format(tostring(info.key), info.type):sub(1, editor.width))
+    local title = ("%s (%s)"):format(info.rule.label or tostring(info.key), info.type or "?")
+    if widget == "readOnly" then title = title .. " read only" end
+    if info.rule.help then title = title .. " - " .. info.rule.help end
+    editor.keyLabel:setText(title:sub(1, editor.width - (canBeOff and 6 or 0)))
 
-    if isBoolean then
+    if widget == "toggle" then
+        editor.toggle.width = 10
         editor.toggle:setText(tostring(info.value))
-    else
+    elseif widget == "choice" then
+        editor.toggle.width = editor.width
+        editor.toggle:setText("< " .. tostring(info.value) .. " >")
+    elseif widget == "off" then
+        editor.toggle.width = 10
+        editor.toggle:setText("On")
+    elseif isText then
         editor.input.width = editor.width - (hasStep and 15 or 7)
         editor.input.replaceChar = info.rule.hidden and "*" or false
         editor.input:setText(info.rule.hidden and "" or tostring(info.value))
@@ -130,7 +171,7 @@ end
 local function render(editor, selectKey, offset)
     local node = TableModel.get(editor.working, editor.path)
     local inArray = TableModel.isArray(node)
-    local shownKeys = TableModel.sortedKeys(node)
+    local shownKeys = visibleKeys(editor, node)
 
     local items = {}
     for index, key in ipairs(shownKeys) do
@@ -174,7 +215,7 @@ end
 
 local function submit(editor)
     local edited = editor.edited
-    if not edited or edited.type == "boolean" then return end
+    if not edited or edited.widget ~= "text" then return end
     
     local ok, result = TableModel.validate(edited.rule, edited.type, editor.input:getText(), edited.value)
     if not ok then
@@ -198,6 +239,47 @@ local function stepValue(editor, direction)
     changeValue(editor, value)
 end
 
+--- Choose the value following the current one, going back to the first after the last
+local function nextChoice(editor)
+    local edited = editor.edited
+    local choices = edited.rule.choices
+    if type(choices) == "string" then
+        choices = editor.providers[choices](editor.element, TableModel.copy(editor.working), TableModel.pathString(edited.path))
+    end
+    if type(choices) ~= "table" or #choices == 0 then
+        showMessage(editor, "No choice available", colors.red)
+        return
+    end
+
+    local current = 0
+    for index, choice in ipairs(choices) do
+        if choice == edited.value then current = index end
+    end
+    changeValue(editor, choices[current % #choices + 1])
+end
+
+--- put back a copy of the default value
+local function restoreDefault(editor)
+    local default = TableModel.get(editor.defaults or {}, editor.edited.path)
+    if default == nil or default == false then 
+        showMessage(editor, "No default value to restore", colors.red)
+        return
+    end
+    changeValue(editor, TableModel.copy(default))
+end
+
+local function activate(editor)
+    local widget = editor.edited and editor.edited.widget
+    if widget == "toggle" then 
+        changeValue(editor, not editor.edited.value)
+    elseif widget == "choice" then
+        nextChoice(editor)
+    elseif widget == "off" then
+        restoreDefault(editor)
+    end
+
+end
+
 local function openLine(editor, index)
     local key = editor.keys[index]
     if key == nil then return end
@@ -206,7 +288,7 @@ local function openLine(editor, index)
     if type(value) ~= "table" or isAncestor(editor, value) then return end
 
     editor.path[#editor.path + 1] = key
-    render(editor, TableModel.sortedKeys(value)[1])
+    render(editor, visibleKeys(editor, value)[1])
     showMessage(editor)
 end
 
@@ -268,6 +350,17 @@ function TableEditor.setup(self, templateData, manager)
     
     local onClose, closeError = self._resolveAction(templateData.onClose, manager)
     if onClose == nil then return nil, "onClose: " .. closeError end
+
+    local providers = {}
+    for schemaPath, rule in pairs(values.schema or {}) do
+        if type(rule.choices) == "string" then
+            local call, choicesError = self._resolveAction(rule.choices, manager)
+            if not call then
+                return nil, ("schema '%s': choices: %s"):format(schemaPath, choicesError or "function name expected")
+            end
+            providers[rule.choices] = call
+        end
+    end
     
     local editor = {
         working = TableModel.copy(values.data),
@@ -279,6 +372,8 @@ function TableEditor.setup(self, templateData, manager)
         width = width,
         reference = TableModel.copy(values.data),
         dirty = false,
+        providers = providers,
+        element = self,
     }
 
     self.editor = editor
@@ -300,6 +395,7 @@ function TableEditor.setup(self, templateData, manager)
     editor.plus = button(width - 9, 3, "+", colors.gray)
     editor.set = button(width - 5, 6, "Set", colors.green)
     editor.toggle = button(1, 10, "", colors.blue)
+    editor.off = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Off", background = colors.red})
     editor.message = frame:addLabel({x = 1, y = height - 2, text = ""})
 
     editor.list:onChange(function(list)
@@ -312,7 +408,8 @@ function TableEditor.setup(self, templateData, manager)
     editor.input:onEnter(function() submit(editor) end)
     editor.minus:onClick(function() stepValue(editor, -1) end)
     editor.plus:onClick(function() stepValue(editor, 1) end)
-    editor.toggle:onClick(function() changeValue(editor, not editor.edited.value) end)
+    editor.toggle:onClick(function() activate(editor) end)
+    editor.off:onClick(function() changeValue(editor, false) end)
 
     editor.list:onClick(function(list, _, x, y)
         if list:getScrollInfo().show and x == list.width then return end
@@ -320,16 +417,16 @@ function TableEditor.setup(self, templateData, manager)
     end)
 
     editor.list:onKey(function(list, key)
-        local edited = editor.edited
-        if key == keys.enter and edited then 
-            if edited.type == "boolean" then
-                changeValue(editor, not edited.value)
-            else
-                editor.input:focus()
-                editor.input:handleKey("key", keys["end"])
-            end
+        local widget = editor.edited and editor.edited.widget
+        if key == keys.enter and widget == "text" then 
+            editor.input:focus()
+            editor.input:handleKey("key", keys["end"])
+        elseif key == keys.enter and (widget == "toggle" or widget == "choice" or widget == "off") then
+            activate(editor)
         elseif key == keys.enter or key == keys.right then
             openLine(editor, list:getSelectedIndex()) 
+        elseif key == keys.delete and editor.off.visible then
+            changeValue(editor, false)
         elseif key == keys.backspace or key == keys.left then
             goBack(self)
         end
