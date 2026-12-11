@@ -8,6 +8,7 @@ local TableEditor = {}
 TableEditor.FIELDS = {"data", "defaults", "schema", "title", "onClose"}
 
 local MIN_WIDTH, MIN_HEIGHT = 26, 10
+local DELETE_DELAY = 3 -- seconds to confirm a deletion
 
 --- Give the path shown on the first line. When too long, its end is kept.
 local function pathText(editor, width)
@@ -127,23 +128,39 @@ local function showEdit(editor, key)
     if key ~= nil then info = describe(editor, key) end
 
     editor.edited = info
+    editor.selectedKey = key
+    editor.pendingDelete = nil
     editor.adding = false
     editor.set:setText("Set")
+    editor.del:setText("Del")
 
     
     local widget = info and info.widget
     local isText = widget == "text"
     local hasStep = isText and info.type ~= "string" and type(info.rule.step) == "number"
     local canBeOff = info ~= nil and info.rule.nullable == true and widget ~= "off" and widget ~= "readOnly"
+    local canBeDeleted = key ~= nil and editor.kind ~= nil
 
-    editor.keyLabel.visible = info ~= nil
+    editor.keyLabel.visible = info ~= nil or canBeDeleted
     editor.input.visible = isText
     editor.set.visible = isText
     editor.minus.visible = hasStep
     editor.plus.visible = hasStep
     editor.toggle.visible = widget == "toggle" or widget == "choice" or widget == "off"
     editor.off.visible = canBeOff
-    if not info then return end
+    editor.del.visible = canBeDeleted
+    editor.del.x = canBeOff and editor.width - 10 or editor.width - 4
+
+    local room = editor.width - (canBeOff and 6 or 0) - (canBeDeleted and 6 or 0)
+    if not info then 
+        if canBeDeleted then
+            local value = TableModel.get(editor.working, editor.path)[key]
+            local rule = TableModel.findRule(editor.schema, childPath(editor, key)) or {}
+            local title = ("%s (%s)"):format(rule.label or tostring(key), rule.type or type(value))
+            editor.keyLabel:setText(title:sub(1, room))
+        end
+        return 
+    end
 
     local title = ("%s (%s)"):format(info.rule.label or tostring(info.key), info.type or "?")
     if widget == "readOnly" then title = title .. " read only" end
@@ -281,6 +298,40 @@ local function startAdd(editor)
     else
         askName(editor)
     end
+end
+
+--- delete an entry of the current level, then select its neighbour
+local function deleteEntry(editor, key)
+    local node = TableModel.get(editor.working, editor.path)
+    local position = 1
+    for index, shown in ipairs(editor.keys) do
+        if shown == key then position = index end
+    end
+
+    if editor.kind == "list" and type(key) == "number" then
+        table.remove(node, key)
+    else
+        node[key] = nil
+    end
+
+    local remaining = visibleKeys(editor, node)
+    afterChange(editor, remaining[math.min(position, #remaining)])
+end
+
+local function pressDelete(editor)
+    local key = editor.selectedKey
+    if key == nil then return end
+
+    local now = editor.clock()
+    local pending = editor.pendingDelete
+    if pending and pending.key == key and now - pending.time <= DELETE_DELAY then
+        deleteEntry(editor, key)
+        return
+    end
+
+    editor.pendingDelete = {key = key, time = now}
+    editor.del:setText("Sure?")
+    showMessage(editor, "Click again to delete", colors.orange)
 end
 
 local function submit(editor)
@@ -470,6 +521,7 @@ function TableEditor.setup(self, templateData, manager)
         dirty = false,
         providers = providers,
         element = self,
+        clock = os.clock,
     }
 
     self.editor = editor
@@ -493,6 +545,7 @@ function TableEditor.setup(self, templateData, manager)
     editor.toggle = button(1, 10, "", colors.blue)
     editor.off = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Off", background = colors.red})
     editor.message = frame:addLabel({x = 1, y = height - 2, text = ""})
+    editor.del = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Del"})
 
     editor.list:onChange(function(list)
         local index = list:getSelectedIndex()
@@ -506,6 +559,7 @@ function TableEditor.setup(self, templateData, manager)
     editor.plus:onClick(function() stepValue(editor, 1) end)
     editor.toggle:onClick(function() activate(editor) end)
     editor.off:onClick(function() changeValue(editor, false) end)
+    editor.del:onClick(function() pressDelete(editor) end)
 
     editor.list:onClick(function(list, _, x, y)
         if list:getScrollInfo().show and x == list.width then return end
@@ -521,6 +575,8 @@ function TableEditor.setup(self, templateData, manager)
             activate(editor)
         elseif key == keys.enter or key == keys.right then
             openLine(editor, list:getSelectedIndex()) 
+        elseif key == keys.delete and editor.del.visible then
+            pressDelete(editor)
         elseif key == keys.delete and editor.off.visible then
             changeValue(editor, false)
         elseif key == keys.backspace or key == keys.left then
