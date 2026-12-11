@@ -127,6 +127,8 @@ local function showEdit(editor, key)
     if key ~= nil then info = describe(editor, key) end
 
     editor.edited = info
+    editor.adding = false
+    editor.set:setText("Set")
 
     
     local widget = info and info.widget
@@ -165,12 +167,23 @@ local function showEdit(editor, key)
 
 end
 
+--- return "list" or "map" if entries can be added to the current level
+local function entriesKind(editor)
+    if TableModel.inherited(editor.schema, editor.path, "readOnly") then return nil end
+
+    local default
+    if editor.defaults then default = TableModel.get(editor.defaults, editor.path) end
+
+    return TableModel.entriesKind(TableModel.findRule(editor.schema, editor.path), TableModel.get(editor.working, editor.path), default)
+end
+
 --- Rebuild the path and the list of the current level
 --- @param editor table
 --- @param selectKey any Key to select, nil for none
 local function render(editor, selectKey, offset)
     local node = TableModel.get(editor.working, editor.path)
-    local inArray = TableModel.isArray(node)
+    local kind = entriesKind(editor)
+    local inArray = kind == "list" or TableModel.isArray(node)
     local shownKeys = visibleKeys(editor, node)
 
     local items = {}
@@ -178,6 +191,12 @@ local function render(editor, selectKey, offset)
         items[index] = {text = lineText(editor, key, node[key], inArray)}
     end
     editor.keys = shownKeys
+    editor.kind = kind
+    editor.addLine = nil
+    if kind then
+        editor.addLine = #items + 1
+        items[editor.addLine] = {text = "[+ Add]", fg = colors.lime}
+    end
 
     editor.pathLabel:setText(pathText(editor, editor.width))
     editor.list:clearItemSelection(false)
@@ -187,8 +206,21 @@ local function render(editor, selectKey, offset)
     for index, key in ipairs(shownKeys) do
         if key == selectKey then editor.list:selectItem(index, false) end
     end
+    if editor.addLine == 1 then editor.list:selectItem(1, false) end
 
     showEdit(editor, selectKey)
+end
+
+--- Redraw after a modification of the working copy, and select the modified key
+local function afterChange(editor, key)
+    editor.dirty = #TableModel.changes(editor.reference, editor.working, editor.schema) > 0
+    render(editor, key, editor.list.offset)
+
+    if editor.dirty then
+        showMessage(editor, "Changed (not saved)", colors.yellow)
+    else
+        showMessage(editor)
+    end
 end
 
 --- Write the new value of the edited key in the working copy
@@ -203,17 +235,60 @@ local function changeValue(editor, value)
     end
 
     node[key] = value
-    editor.dirty = #TableModel.changes(editor.reference, editor.working, editor.schema) > 0
-    render(editor, key, editor.list.offset)
+    afterChange(editor, key)
+end
 
-    if editor.dirty then
-        showMessage(editor, "Changed (not saved)", colors.yellow)
+--- Add a new entry in the current level, from its definition in the schema
+local function addEntry(editor, key)
+    local node = TableModel.get(editor.working, editor.path)
+    node[key] = TableModel.newValue(TableModel.findRule(editor.schema, childPath(editor, key)))
+    afterChange(editor, key)
+end
+
+local function askName(editor)
+    showEdit(editor, nil)
+    showMessage(editor)
+    editor.adding = true
+
+    editor.keyLabel.visible = true
+    editor.keyLabel:setText("New entry name")
+    editor.input.visible = true
+    editor.input.width = editor.width - 7
+    editor.input.replaceChar = false
+    editor.input:setText("")
+    editor.set.visible = true
+    editor.set:setText("OK")
+    editor.input:focus()
+end
+
+local function submitName(editor)
+    local name = editor.input:getText()
+    local node = TableModel.get(editor.working, editor.path)
+
+    if name == "" then
+        showMessage(editor, "Name required", colors.red)
+    elseif node[name] ~= nil or (tonumber(name) and node[tonumber(name)] ~= nil) then
+        showMessage(editor, "Name already used", colors.red)
     else
-        showMessage(editor)
+        addEntry(editor, name)
+        editor.list:focus()
+    end
+end
+
+local function startAdd(editor)
+    if editor.kind == "list" then
+        addEntry(editor, #TableModel.get(editor.working, editor.path) + 1)
+    else
+        askName(editor)
     end
 end
 
 local function submit(editor)
+    if editor.adding then
+        submitName(editor)
+        return
+    end
+
     local edited = editor.edited
     if not edited or edited.widget ~= "text" then return end
     
@@ -281,6 +356,11 @@ local function activate(editor)
 end
 
 local function openLine(editor, index)
+    if index ~= nil and index == editor.addLine then
+        startAdd(editor)
+        return
+    end
+
     local key = editor.keys[index]
     if key == nil then return end
 

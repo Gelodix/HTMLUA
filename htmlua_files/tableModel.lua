@@ -183,14 +183,24 @@ function TableModel.typeOf(rule, value,default)
     return nil
 end
 
---- Check if the entries of this table can be added, renamed and deleted
+
+--- Tell if entries can be added to a table, and how
+--- Without a type in the schema, a table that is empty in the defaults accepts entries
 --- @param rule table|nil
 --- @param value any
 --- @param default any
---- @return boolean free
-function TableModel.isFree(rule, value, default)
-    if rule and rule.free ~= nil then return rule.free == true end
-    return type(value) == "table" and type(default) == "table" and next(default) == nil
+--- @return string|nil kind "list", "map"
+function TableModel.entriesKind(rule, value, default)
+    if type(value) ~= "table" then return nil end
+
+    if rule and (rule.type or rule.fields) then
+        if rule.type == "list" or rule.type == "map" then return rule.type end
+        return nil
+    end
+
+    if type(default) ~= "table" or next(default) ~= nil then return nil end
+    if TableModel.isArray(value) then return "list" end
+    return "map"
 end
 
 --- Create the value of a new entry from its definition
