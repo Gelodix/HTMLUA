@@ -1,3 +1,6 @@
+local modulePrefix = (...):match("^(.-)[^%./]+$") or ""
+local TableEditor = require(modulePrefix .. "tableEditor")
+
 --- @class Element
 --- @field name string Name of the element
 --- @field type string Type from the template
@@ -295,7 +298,8 @@ Element.TYPES = {
     confirmFormButton = {add = "addButton", defaults = {background = "green"}, formRole = "confirm", stateText = true, canDisable = true},
     dropdown          = {add = "addDropdown", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input", canDisable = true},
     list              = {add = "addList", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input", canDisable = true},
-    paragraph         = {add = "addLabel", fields = PARAGRAPH_FIELDS, stateText = true, wrap = true}
+    paragraph         = {add = "addLabel", fields = PARAGRAPH_FIELDS, stateText = true, wrap = true},
+    tableEditor       = {add = "addFrame", fields = TableEditor.FIELDS, fill = true, setup = TableEditor.setup}
 }
 
 --- Describe a element for error messages
@@ -618,7 +622,7 @@ function Element:_init(typeData, parent, data, manager, form)
     self.canDisable = typeData.canDisable
 
     if typeData.setup then
-        local ready, setupError = typeData.setup(self, data)
+        local ready, setupError = typeData.setup(self, data, manager)
         if not ready then return nil, setupError end
     end
 
