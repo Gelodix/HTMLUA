@@ -227,11 +227,11 @@ function TableModel.validate(rule, valueType, text, current)
 
     if valueType == "string" then
         if rule.minLength and #text < rule.minLength then
-            return false, "At least " .. rule.minLength .. "characters"
+            return false, "At least " .. rule.minLength .. " characters"
         end
 
         if rule.maxLength and #text > rule.maxLength then
-            return false, "At most " .. rule.maxLength .. "characters"
+            return false, "At most " .. rule.maxLength .. " characters"
         end
 
         if rule.pattern then
