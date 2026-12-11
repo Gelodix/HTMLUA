@@ -319,6 +319,27 @@ local function provide(self, templateData, field, manager)
     return true, value
 end
 
+local function findProviders(self, manager, rule, where, providers)
+    if type(rule.choices) == "string" then
+        local call, choicesError = self._resolveAction(rule.choices, manager)
+        if not call then
+            return ("schema '%s': choices: %s"):format(where, choicesError or "function name expected")
+        end
+        providers[rule.choices] = call
+    end
+
+    if rule.entry then
+        local message = findProviders(self, manager, rule.entry, where .. ".*", providers)
+        if message then return message end
+    end
+
+    for key, field in pairs(rule.fields or {}) do
+        local message = findProviders(self, manager, field, where .. "." .. key, providers)
+        if message then return message end
+    end
+
+end
+
 --- Build the widgets inside the frame of the element
 --- @param self Element The element being built
 --- @param templateData table Part of the template
@@ -353,13 +374,8 @@ function TableEditor.setup(self, templateData, manager)
 
     local providers = {}
     for schemaPath, rule in pairs(values.schema or {}) do
-        if type(rule.choices) == "string" then
-            local call, choicesError = self._resolveAction(rule.choices, manager)
-            if not call then
-                return nil, ("schema '%s': choices: %s"):format(schemaPath, choicesError or "function name expected")
-            end
-            providers[rule.choices] = call
-        end
+       local message = findProviders(self, manager, rule, schemaPath, providers)
+       if message then return nil, message end
     end
     
     local editor = {

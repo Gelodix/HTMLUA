@@ -124,14 +124,7 @@ local function morePrecise(a, b)
     return false
 end
 
---- Find the rule of the schema for a path. An exact path beats a wildcard, 
---- and when two wildcard rules match, the one with the exact key on the left wins.
---- @param schema table|nil Keys are paths written with dots, "*" is one level
---- @param path any[]
---- @return table|nil rule
-function TableModel.findRule(schema, path)
-    if not schema then return nil end
-
+local function pathRule(schema, path)
     local bestRule, bestPattern
     for key, rule in pairs(schema) do
         local pattern = TableModel.parsePath(key)
@@ -140,6 +133,23 @@ function TableModel.findRule(schema, path)
         end
     end
     return bestRule
+end
+
+--- Find the rule of the schema for a path. An exact path beats a wildcard, 
+--- and when two wildcard rules match, the one with the exact key on the left wins.
+--- @param schema table|nil Keys are paths written with dots, "*" is one level
+--- @param path any[]
+--- @return table|nil rule
+function TableModel.findRule(schema, path)
+    if not schema then return nil end
+
+    local rule = pathRule(schema, path)
+    if rule or #path == 0 then return rule end
+
+    local parent = TableModel.findRule(schema, {table.unpack(path, 1, #path - 1)})
+    if not parent then return nil end
+    if parent.fields then return parent.fields[path[#path]] end
+    return parent.entry
 end
 
 --- Find the value of a rule field for a path.
@@ -181,6 +191,39 @@ end
 function TableModel.isFree(rule, value, default)
     if rule and rule.free ~= nil then return rule.free == true end
     return type(value) == "table" and type(default) == "table" and next(default) == nil
+end
+
+--- Create the value of a new entry from its definition
+--- @param rule table|nil Without definition, the value is an empty string
+--- @return any value
+function TableModel.newValue(rule)
+    rule = rule or {}
+    if rule.default ~= nil then return TableModel.copy(rule.default) end
+
+    local kind = rule.type or (rule.fields and "table") or "string"
+    if kind == "list" or kind == "map" then return {} end
+    if kind == "table" then
+        local value = {}
+        for key, field in pairs(rule.fields or {}) do
+            if not field.optional then
+                value[key] = TableModel.newValue(field)
+            end
+        end
+        return value
+    end
+
+    if type(rule.choices) == "table" and rule.choices[1] ~= nil then
+        return rule.choices[1]
+    end
+
+    if kind == "number" or kind == "integer" then
+        local number = 0
+        if rule.min and number < rule.min then number = rule.min end
+        if rule.max and number > rule.max then number = rule.max end
+        return number
+    end
+    if kind == "boolean" then return  false end
+    return ""
 end
 
 --- Parse a number, refusing hexadecimal, NaN and infinity.
