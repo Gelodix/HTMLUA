@@ -515,7 +515,7 @@ The editor works on a copy: the table you give is never modified. It does not wr
 ```lua
 {
     name = "editor",
-    type = "tableEditor,
+    type = "tableEditor",
     title = "Settings",
     data = "getSettings",
     defaults = "getDefaults",
@@ -655,7 +655,7 @@ A `choices` function receives `manager`, `element`, a copy of the edited table a
 
 A new entry is built from its rule: `default` it given, otherwise an empty string, `false`, `0` (or `min`), the first choice, an empty list or map, or a table with its non optional fields.
 
-A rule written with a path, such as `["machines.*.name"]`, replaces the whole rule found in `entry` or `fields` for that value. The path '""' targets the edited table itself.
+A rule written with a path, such as `["machines.*.name"]`, replaces the whole rule found in `entry` or `fields` for that value. The path "" targets the edited table itself.
 
 ### Lua API
 
