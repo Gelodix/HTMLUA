@@ -41,6 +41,16 @@ local BUILTIN_FUNCTIONS = {
     formConfirm = function(manager, form)
         return form:check()
     end,
+
+    --- filter a list or a dropdown with the value of an input. Use in template : {"filter", "listName"}
+    --- @param manager PageManager
+    --- @param element Element the input
+    --- @param listName string Name of the list or dropdown to filter
+    filter = function (manager, element, listName)
+        local list = manager:find(listName)
+        if not list then error("filter: no element named '" .. tostring(listName) .. "'", 0) end
+        list:setFilter(element:getValue())
+    end,
 }
 
 --- Verify the template and build each pages in the root frame

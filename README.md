@@ -301,6 +301,7 @@ These are ready-made functions usable in a template.
 |`{"redirect", "pageName"}`|Shows the page with the mentioned name|
 |`"exit"`|Stops the Basalt event loop|
 |`"formConfirm"`|Default `confirmFunction` of forms. Runs `form:check()`|
+|`{"filter", "listName"}`|Filters a `list` or a `dropdown` with the value of the input|
 
 ### Custom functions
 
@@ -726,6 +727,7 @@ After `build`, you can also read:
 |`element:setEnabled(enabled)`|Enables or disables a button or an input. Throws an error on the other elements. See [Disabling](#disabling)|
 |`element:isEnabled()`|Returns `false` if the element is disabled|
 |`element:setData(data, defaults, schema)`,`element:open()` , `element:isDirty`, `element:getWorkingCopy()`|For a `tableEditor`. See [Lua API](#lua-api)|
+|`element:setFilter(text)`|Only shows the items of a `list` or a `dropdown` containing `text`, ignoring case. The selected item stays shown. `""` or `nil` shows everything. Does not run `onChange`|
 
 Forms also have these methods:
 

@@ -82,6 +82,35 @@ local function indexOfValue(basaltElement, value)
     end
 end
 
+--- Tell if a list of items has one with this value
+local function containsValue(items, value)
+    for _, item in ipairs(items) do
+        if item.value == value then return true end
+    end
+    return false
+end
+
+--- give Basalt the items mathing the filter, plus the selected one.
+--- never run onChange
+--- @param self Element A list or a dropdown
+--- @param value any Value to select, nil for none
+local function showItems(self, value)
+    local shown = {}
+    for _, item in ipairs(self.allItems) do
+        local matches = not self.filter or item.text:lower():find(self.filter, 1, true)
+        if matches or (value ~= nil and item.value == value) then
+            shown[#shown+1] = item
+        end
+    end
+
+    local basaltElement = self.basaltElement
+    basaltElement:clearItemSelection(false)
+    basaltElement:setItems(shown)
+
+    local index = value ~= nil and indexOfValue(basaltElement, value)
+    if index then basaltElement:selectItem(index, false) end
+end
+
 -- getter and setter for dropdowns and lists: the value of the selected item
 local CHOICE_VALUE = {
     get = function(element)
@@ -91,13 +120,17 @@ local CHOICE_VALUE = {
     set = function(element, value)
         if value == nil then
             element.basaltElement:clearItemSelection(false)
+            if element.filter then showItems(element, nil) end
             return
         end
         local index = indexOfValue(element.basaltElement, value)
-        if not index then
+        if index then
+            element.basaltElement:selectItem(index, false)
+        elseif element.filter and containsValue(element.allItems, value) then
+            showItems(element, value)
+        else
             error(("no item with the value '%s'"):format(tostring(value)), 3)
         end
-        element.basaltElement:selectItem(index, false)
     end,
 }
 
@@ -262,7 +295,7 @@ local function setupChoice(self, data)
     if not items then return nil, errorItems end
     
     self.basaltElement:setItems(items)
-
+    self.allItems = items
     self.hasItems = true
 
     if data.selected ~= nil then
@@ -803,10 +836,22 @@ function Element:setItems(items)
     if not normalized then error("Element:setItems: " .. itemsError, 2) end
 
     local value = self:getValue()
-    self.basaltElement:clearItemSelection(false)
-    self.basaltElement:setItems(normalized)
-    local index = value ~= nil and indexOfValue(self.basaltElement, value)
-    if index then self.basaltElement:selectItem(index, false) end
+    self.allItems = normalized
+    showItems(self, value)
+end
+
+function Element:setFilter(text)
+    if not self.hasItems then
+        error(("Element:setFilter: %s has no items"):format(Element._describe(self)), 2)
+    end
+    if text ~= nil and type(text) ~= "string" then
+        error("Element:setFilter: string expected")
+    end
+
+    local value = self:getValue()
+    self.filter = text ~= nil and text ~= "" and text:lower() or nil
+    showItems(self, value)
+    self.basaltElement:setOffset(0)
 end
 
 --- Tell if an input is empty
