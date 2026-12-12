@@ -520,6 +520,7 @@ end
 local function discard(editor)
     editor.working = TableModel.copy(editor.reference)
     editor.dirty = false
+    editor.path = {}
     render(editor)
     showMessage(editor)
 end
@@ -578,6 +579,48 @@ local function findProviders(self, manager, rule, where, providers)
 
 end
 
+--- resolve every "choices" function of a shema
+--- @return table|nil providers
+--- @return string|nil message
+local function resolveProviders(self, manager, schema)
+    local providers = {}
+    for schemaPath, rule in pairs(schema or {}) do
+        local message = findProviders(self, manager, rule, schemaPath, providers)
+        if message then return nil, message end
+    end
+    return providers
+end 
+
+--- replace the edited data.
+--- @return true|nil ok
+--- @return string|nil message Nothing change when there is an error
+function TableEditor.setData(self, data, defaults, schema)
+    local editor = self.editor
+    if type(data) ~= "table" then return nil, "data: table expected" end
+    if defaults ~= nil and type(defaults) ~= "table" then return nil, "defaults: table expected" end
+    if schema ~= nil and type(schema) ~= "table" then return nil, "schema: table expected" end
+
+    schema = schema or editor.schema
+    local providers, message = resolveProviders(self, editor.manager, schema)
+    if not providers then return nil, message end
+
+    editor.defaults = defaults or editor.defaults
+    editor.schema = schema
+    editor.providers = providers
+    editor.reference = TableModel.copy(data)
+    discard(editor)
+    return true
+end
+
+--- go back to the root, unsaved changes are lost
+function TableEditor.open(self)
+    discard(self.editor)
+end
+
+function TableEditor.getWorkingCopy(self)
+    return TableModel.copy(self.editor.working)
+end
+
 --- Build the widgets inside the frame of the element
 --- @param self Element The element being built
 --- @param templateData table Part of the template
@@ -614,11 +657,8 @@ function TableEditor.setup(self, templateData, manager)
         actions[field] = call or nil
     end
 
-    local providers = {}
-    for schemaPath, rule in pairs(values.schema or {}) do
-       local message = findProviders(self, manager, rule, schemaPath, providers)
-       if message then return nil, message end
-    end
+    local providers, providersMessage = resolveProviders(self, manager, values.schema) 
+    if not providers then return nil, providersMessage end
     
     local editor = {
         working = TableModel.copy(values.data),
@@ -636,6 +676,7 @@ function TableEditor.setup(self, templateData, manager)
         providers = providers,
         element = self,
         clock = os.clock,
+        manager = manager,
     }
 
     self.editor = editor

@@ -817,6 +817,34 @@ function Element:refresh()
     self:setText(self.textFormat:format(table.unpack(values)))
 end
 
+function Element:_tableEditor(method)
+    if not self.editor then error(method .. ": not a tableEditor", 3) end
+    return self.editor
+end 
+
+--- replace the edited data
+function Element:setData(data, defaults, schema)
+    self:_tableEditor("setData")
+    return TableEditor.setData(self, data, defaults, schema)
+end
+
+--- go back to the root, from the last saved data
+function Element:open()
+    self:_tableEditor("open")
+    TableEditor.open(self)
+end
+
+--- returns true if changes are not saved
+function Element:isDirty()
+    return self:_tableEditor("isDirty").dirty
+end
+
+--- returns a copy of the data being edited
+function Element:getWorkingCopy()
+    self:_tableEditor("getWorkingCopy")
+    return TableEditor.getWorkingCopy(self)
+end
+
 function Element:_pageShown()
     if self.onPageShown then self:onPageShown() end
 end
