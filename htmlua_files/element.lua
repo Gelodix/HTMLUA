@@ -341,6 +341,9 @@ local function checkFields(data, typeData)
     return true
 end
 
+--- Check a state text and prepare its format
+---@return string|nil format The text with every %d replaced by %s
+---@return table|string integers {[position] = true} for each %d, or the error message
 local function checkStateText(text)
     if type(text[1]) ~= "string" then
         return nil, "text: the first item must be a string"
@@ -352,15 +355,24 @@ local function checkStateText(text)
         end
     end
 
-    local rest = text[1]:gsub("%%%%", "")
-    local others, count = rest:gsub("%%s", "")
-    if others:find("%", 1, true) then
-        return nil, "text: only %s and %% are supported"
+    local integers, count, invalid = {}, 0, false
+    local format = text[1]:gsub("%%(.?)", function (speficier)
+        if speficier == "%" then return "%%" end
+        if speficier == "s" or speficier == "d" then
+            count = count + 1
+            if speficier == "d" then integers[count] = true end
+            return "%s"
+        end
+        invalid = true
+    end)
+
+    if invalid then
+        return nil, "text: only %s, %d and %% are supported"
     end
     if count ~= #text - 1 then
-        return nil, ("text: %d '%%s' for %d keys"):format(count, #text - 1)
+        return nil, ("text: %d placeholders for %d keys"):format(count, #text - 1)
     end
-    return true
+    return format, integers
 end
 
 --- Translate parts of the template into propertie table for Basalt 
@@ -376,8 +388,8 @@ local function buildProperties(parent, data, typeData)
     local text = data.text
 
     if type(text) == "table" and typeData.stateText then
-        local textOk, textError = checkStateText(text)
-        if not textOk then return nil, textError end
+        local format, textError = checkStateText(text)
+        if not format then return nil, textError end
         text = nil
     elseif text ~= nil and type(text) ~= "string" then
         return nil, "text: string expected"
@@ -612,7 +624,7 @@ function Element:_init(typeData, parent, data, manager, form)
 
     if type(data.text) == "table" then
         self.manager = manager
-        self.textFormat = data.text[1]
+        self.textFormat, self.textIntegers = checkStateText(data.text)
         self.textKeys = {table.unpack(data.text, 2)}
         for _, key in ipairs(self.textKeys) do manager:_watchState(key, self) end
         self:refresh()
@@ -812,7 +824,13 @@ function Element:refresh()
     local values = {}
     for i, key in ipairs(self.textKeys) do
         local value = self.manager:getState(key)
-        values[i] = value == nil and "" or tostring(value)
+        local number = self.textIntegers[i] and tonumber(value)
+        if number then
+            values[i] = ("%.0f"):format(math.floor(number + 0.5))
+        else
+            values[i] = value == nil and "" or tostring(value)
+        end
+        
     end
     self:setText(self.textFormat:format(table.unpack(values)))
 end

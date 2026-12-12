@@ -342,7 +342,7 @@ A `label`, a `paragraph`, a `button` or a `confirmFormButton` accepts a list as 
 manager:setState("user", "John"):setState("messageCount", 4)
 ```
 
-Each `%s` gets replaced by the value of the matching key. A missing value is shown as empty. Use `%%` to write a `%`. No other format is supported, and the number of `%s` must match the number of keys.
+Each `%s` or `%d` gets replaced by the value of the matching key. `%d` rounds a number to the nearest integer. A missing value is shown as empty. Use `%%` to write a `%`. No other format is supported, and the number of `%s` must match the number of keys.
 
 `setState` can be used before or after `build`. It updates the elements that display the key. An element that is not shown (hidden, or on another page) is updated when it is shown again, so its `getText()` can be outdated until then.
 
