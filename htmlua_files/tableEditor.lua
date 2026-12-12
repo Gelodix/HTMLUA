@@ -5,7 +5,7 @@ local TableModel = require(modulePrefix .. "tableModel")
 local TableEditor = {}
 
 --- Fields of the template used by the editor
-TableEditor.FIELDS = {"data", "defaults", "schema", "title", "onClose"}
+TableEditor.FIELDS = {"data", "defaults", "schema", "title", "onClose", "onSave", "validate"}
 
 local MIN_WIDTH, MIN_HEIGHT = 26, 10
 local DELETE_DELAY = 3 -- seconds to confirm a deletion
@@ -99,6 +99,7 @@ local EDITABLE = {number = true, integer = true, string = true, boolean = true}
 
 --- Show a text on the message line
 local function showMessage(editor, text, color)
+    editor.confirmDiscard = false
     editor.message.foreground = color or colors.white
     editor.message:setText((text or ""):sub(1, editor.width))
 end
@@ -481,6 +482,48 @@ local function openLine(editor, index)
     showMessage(editor)
 end
 
+--- checks the data and give it to onSave
+local function save(editor)
+    if not editor.onSave then return end
+
+    local changes = TableModel.changes(editor.reference, editor.working, editor.schema)
+    if #changes == 0 then
+        showMessage(editor, "Nothing to save")
+        return
+    end
+
+    if editor.validate then
+        local ok, message = editor.validate(editor.element, TableModel.copy(editor.working))
+        if not ok then
+            showMessage(editor, message or "Invalid data", colors.red)
+            return
+        end
+    end
+
+    local ok, message = editor.onSave(editor.element, TableModel.copy(editor.working), TableModel.copy(changes))
+    if not ok then
+        showMessage(editor, message or "Save failed", colors.red)
+        return
+    end
+
+    editor.reference = TableModel.copy(editor.working)
+    editor.dirty = false
+
+    for _, change in ipairs(changes) do
+        if change.restart then editor.restart.visible = true end
+    end
+    editor.pathLabel:setText(pathText(editor, editor.width))
+    showMessage(editor, message or "Saved", colors.green)
+end
+
+--- go back to last saved data
+local function discard(editor)
+    editor.working = TableModel.copy(editor.reference)
+    editor.dirty = false
+    render(editor)
+    showMessage(editor)
+end
+
 --- One level up, or onClose on the root
 local function goBack(self)
     local editor = self.editor
@@ -489,6 +532,12 @@ local function goBack(self)
         render(editor, left)
         showMessage(editor)
     elseif editor.onClose then
+        if editor.dirty and not editor.confirmDiscard then
+            showMessage(editor, "Unsaved! Back to discard", colors.orange)
+            editor.confirmDiscard = true
+            return
+        end
+        if editor.dirty then discard(editor) end
         editor.onClose(self)
     end
 end
@@ -558,8 +607,12 @@ function TableEditor.setup(self, templateData, manager)
 
     if not values.data then return nil, "data: function name expected" end
     
-    local onClose, closeError = self._resolveAction(templateData.onClose, manager)
-    if onClose == nil then return nil, "onClose: " .. closeError end
+    local actions = {}
+    for _, field in ipairs({"onClose", "onSave", "validate"}) do
+        local call, actionError = self._resolveAction(templateData[field], manager)
+        if call == nil then return nil, field .. ": " .. actionError end
+        actions[field] = call or nil
+    end
 
     local providers = {}
     for schemaPath, rule in pairs(values.schema or {}) do
@@ -572,7 +625,10 @@ function TableEditor.setup(self, templateData, manager)
         defaults = values.defaults,
         schema = values.schema,
         title = title,
-        onClose = onClose or nil,
+        onClose = actions.onClose,
+        onSave = actions.onSave,
+        validate = actions.validate,
+        reboot = os.reboot,
         path = {},
         width = width,
         reference = TableModel.copy(values.data),
@@ -585,10 +641,17 @@ function TableEditor.setup(self, templateData, manager)
     self.editor = editor
     editor.pathLabel = frame:addLabel({x = 1, y = 1, text = ""})
     editor.list = frame:addList({x = 1, y = 2, width = width, height = height - 6})
-    editor.back = frame:addButton({
-        x = 1, y = height, width = math.floor((width - 4) / 3), height = 1,
-        text = "Back", background = colors.blue,
-    })
+
+    local bottomWidth = math.floor((width - 4) / 3)
+    local function bottomButton(position, text, color)
+        return frame:addButton({x = 1 + (position - 1) * (bottomWidth + 1), y = height, width = bottomWidth, height = 1, text = text, background = color})
+    end
+    editor.back = bottomButton(1, "Back", colors.blue)
+    editor.save = bottomButton(2, "Save", colors.green)
+    editor.restart = bottomButton(3, "Restart", colors.orange)
+    editor.save.visible = editor.onSave ~= nil
+    editor.restart.visible = false
+
 
     local row = height - 3
     local function button(x, buttonWidth, text, color)
@@ -622,6 +685,8 @@ function TableEditor.setup(self, templateData, manager)
     editor.del:onClick(function() pressDelete(editor) end)
     editor.up:onClick(function() moveEntry(editor, -1) end)
     editor.down:onClick(function() moveEntry(editor, 1) end)
+    editor.save:onClick(function() save(editor) end)
+    editor.restart:onClick(function() editor.reboot() end)
 
     editor.list:onClick(function(list, _, x, y)
         if list:getScrollInfo().show and x == list.width then return end
@@ -641,6 +706,8 @@ function TableEditor.setup(self, templateData, manager)
             pressDelete(editor)
         elseif key == keys.delete and editor.off.visible then
             changeValue(editor, false)
+        elseif key == keys.s then
+            save(editor)
         elseif key == keys.backspace or key == keys.left then
             goBack(self)
         end
