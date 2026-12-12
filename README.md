@@ -302,6 +302,8 @@ These are ready-made functions usable in a template.
 |`"exit"`|Stops the Basalt event loop|
 |`"formConfirm"`|Default `confirmFunction` of forms. Runs `form:check()`|
 |`{"filter", "listName"}`|Filters a `list` or a `dropdown` with the value of the input|
+|`{"confirm", "message", "functionName", ...}`|Asks the question, then runs the function if the answer is Yes|
+|`{"toast", "message", "level"}`|Shows a notification. `level`: `"success"`, `"error"`, `"warning"`, `"info"` or nothing|
 
 ### Custom functions
 
@@ -701,6 +703,8 @@ or if Basalt cannot be found.
 |`manager:getState(key)`|Returns a state value|
 |`manager:refresh()`|Updates the display of the current page. Only after `build`|
 |`manager:find(name)`|Returns the first element found with this name in any page, or `nil`. Names are only unique in a page: with the same name on two pages, any of them can be returned. Only after `build`|
+|`manager:confirm(message, onYes, onNo)`|Asks a Yes / No question above the page. `onNo` is optional. Enter answer Yes, Backspace answer No. Only after `build`|
+|`manager:toast(key)`|Shows a notification for `duration` seconds, 3 by default. Only after `build`|
 
 Calling a method at the wrong time throws an error.
 

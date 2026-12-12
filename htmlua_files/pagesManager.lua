@@ -20,7 +20,8 @@ PageManager.__index = PageManager
 
 --- this is a first idea of how functions will be implemented to be used in the template
 local BUILTIN_FUNCTIONS = {
-    --- Change the current shown page. Use in template : {"redirect", "pageName"}
+    --- Change the current shown page. 
+    --- Use in template : {"redirect", "pageName"}
     --- @param manager PageManager
     --- @param element Element Element triggering the action
     --- @param pageName string Name of the page to show
@@ -29,7 +30,8 @@ local BUILTIN_FUNCTIONS = {
         if not shown then error("redirect: " .. showError, 0)end
     end,
 
-    --- Stop the Basalt's loop. Use in template : {"exit"}
+    --- Stop the Basalt's loop. 
+    --- Use in template : {"exit"}
     --- @param manager any
     exit = function(manager)
         manager.basalt.stop()
@@ -42,7 +44,8 @@ local BUILTIN_FUNCTIONS = {
         return form:check()
     end,
 
-    --- filter a list or a dropdown with the value of an input. Use in template : {"filter", "listName"}
+    --- filter a list or a dropdown with the value of an input. 
+    --- Use in template : {"filter", "listName"}
     --- @param manager PageManager
     --- @param element Element the input
     --- @param listName string Name of the list or dropdown to filter
@@ -51,6 +54,22 @@ local BUILTIN_FUNCTIONS = {
         if not list then error("filter: no element named '" .. tostring(listName) .. "'", 0) end
         list:setFilter(element:getValue())
     end,
+
+    --- run a function only if the user answers Yes.
+    --- Use in template : {"confirm", "message", "functionName", args...}
+    confirm = function (manager, element, message, actionName, ...)
+        local task = manager.functions[actionName]
+        if not task then error("confirm: unknwon function '" .. tostring(actionName) .. "'", 0) end
+        
+        local arguments = table.pack(...)
+        manager:confirm(message, function ()
+            task(manager, element, table.unpack(arguments, 1, arguments.n))
+        end)
+    end,
+
+    toast = function(manager, element, message, level)
+        manager:toast(message, level)
+    end
 }
 
 --- Verify the template and build each pages in the root frame
@@ -240,6 +259,42 @@ function PageManager:find(name)
         if found then return found end
     end
     return nil
+end
+
+function PageManager:confirm(message, onYes, onNo)
+    if not self.built then error("PageManager:confirm: the pages aren't built yet", 2) end
+    if type(onYes) ~= "function" then error("PageManager:confirm: function expected", 2) end
+
+    if not self.dialog then
+        self.dialog = self.root:addDialog()
+        self.dialog:onKey(function(dialog, key)
+            local answer = self.dialogAnswer
+            if not answer or (key ~= keys.enter and key ~= keys.backspace) then return end
+            dialog:close(key == keys.enter)
+            answer(key == keys.enter)
+        end)
+    end
+
+    local previous = self.root:getRoot():getFocused()
+    local function answer(yes)
+        self.dialogAnswer = nil
+        if previous then previous:focus() end
+        if yes then
+            onYes()
+        elseif onNo then
+            onNo()
+        end
+    end
+
+    self.dialogAnswer = answer
+    self.dialog:confirm("Confirm", tostring(message), answer)
+    self.dialog:focus()
+end
+
+function PageManager:toast(message, level, duration)
+    if not self.built then error("PageManager:toast: the pages aren't built yet", 2) end
+    if not self.toastElement then self.toastElement = self.root:addToast() end
+    self.toastElement:show(tostring(message), level, duration)
 end
 
 --- Register an element that displays a state key
