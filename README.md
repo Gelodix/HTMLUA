@@ -188,6 +188,7 @@ In a scrollable form, `Tab` scrolls to the focused input.
 |`dropdown`|A closed list that can be opened to choose an item|
 |`list`|A list of items, shown entirely|
 |`confirmFormButton`|A button that submits its form, green by default|
+|`tableEditor`|Browses and edits a Lua table. See [Table editor](#table-editor)|
 
 `input` accepts the following fields:
 
@@ -505,6 +506,176 @@ The returned message is written in `messageLabel`, even when the form is accepte
 
 > The example above is only for demonstration. A clear password written in a program can be read by anyone who has access to the file.
 
+## Table editor
+
+A `tableEditor` element allows the user to browse and edit a LUA table like a program's settings. It shows one level on the table at a time, and works with the mouse and the keyboard.
+
+The editor works on a copy: the table you give is never modified. It does not write any file either, saving is done by your `onSave` function.
+
+```lua
+{
+    name = "editor",
+    type = "tableEditor,
+    title = "Settings",
+    data = "getSettings",
+    defaults = "getDefaults",
+    schema = "getSchema",
+    onSave = "saveSettings",
+    onClose = "exit",
+}
+```
+
+|Field|Description|
+|---|---|
+|`data`|Required. Name of a function returning the table to edit|
+|`defaults`|Name of a function returning the default values|
+|`schema`|Name of a function returning the [schema](#schema)|
+|`onSave`|[Action](#functions) run by **Save**. Without it, the button is hidden|
+|`validate`|[Action](#functions) checking the whole table before `onSave`|
+|`onClose`|[Action](#functions) run by **Back** on the first level|
+|`title`|Text shown in front of the path|
+
+Without `size`, the editor fill its parent. It need at least 26 x 10, and its layout is computed when the pages are built.
+
+### Saving
+
+```lua
+manager:addFunction("saveSettings", function(manager, element, newData, changes)
+    local file = fs.open("settings.cfg", "w")
+    if not file then return false, "Cannot write the file" end
+    file.write(textutils.serialize(newData))
+    file.close()
+    return true
+end)
+```
+
+`newData` is a copy of the edited table. `changes` lists the modified values: `{path = "speed", old = 5, new = 8, restart = false}`.
+
+`onSave` must return:
+- `true` or `true, message` when the data is saved
+- `false, message` when it is not. The changes stay unsaved
+
+> A function that return nothing count as a failure.
+
+`validate` receives `manager`, `element` and `newData`, and returns `true` or `false, message`. Use it for checks that involve several values.
+
+When a saved change has `restart = true` in the schema, a **Restart** button will show up. It reboots the computer.
+
+Leaving with unsaved changes  takes two clicks on **Back**. The first one showing a warning and the second one discarding the changes and runs `onClose`.
+
+### Controls
+
+|Key|Effect|
+|---|---|
+|Up, Down|Select a line|
+|Enter|Open a table, edit a value, switch a boolean, take the next choice, or add an entry|
+|Right|Open a table|
+|Left, Backspace|Go back one level|
+|Delete|Delete the entry (press twice), or swtich the value off|
+|S|Save|
+|Tab|Leave the input and return to the list|
+
+With the mouse, clicking a table opens it. To delete or switch of a table, open it and go **Back**: it stays selected and its buttons are showns.
+
+**Del** ask for a second click within 3 seconds.
+
+### Schema
+
+The schema is optional. Without it, the type of each value is the type of its current value, and a table that is empty in `defaults` accepts new entries.
+
+It is a table of rules indexed by paths written with dots. `*` matches one level.
+
+```lua
+{
+    ["speed"] = {type = "integer", min = 1, max = 10, step = 1},
+    ["sides.*"] = {choices = {"top", "bottom", "left", "right", "front", "back"}},
+    ["password"] = {hidden = true, minLength = 4},
+}
+```
+
+When several paths match, an exact key wins over `*`. Keys containing a dot cannot be targeted.
+
+#### Values
+
+|Field|Description|
+|---|---|
+|`type`|`"number"`, `"integer"`, `"string"` or `"boolean"`|
+|`min`, `max`|Bounds of a number|
+|`step`|Adds `-` and `+` buttons to a number|
+|`minLength`, `maxLength`, `pattern`|Checks of a string. `Pattern` is a Lua pattern|
+|`choices`|List of the allowed values, or the name of a function returning it|
+|`hidden`|The value is masked. An empty input keeps it unchanged|
+|`nullable`|The value can be switched **Off** (`false`), and back **On** with its default value|
+
+A `choices` function receives `manager`, `element`, a copy of the edited table and the path of the value.
+
+#### Display
+
+|Field|Description|
+|---|---|
+|`label`|Text shown instead of the key|
+|`help`|Short text shown when the value is selected|
+|`readOnly`|Shown but not editable, including everything inside a table|
+|`hiddenKey`|Not shown|
+|`restart`|Saving a changes shows the **Restart** button. Applies to everything inside a table|
+
+#### Lists, maps and tables
+
+|Field|Description|
+|---|---|
+|`type = "list"`|Numbered entries. The user can add and delete them|
+|`type = "map"`|Named entries. THe user can chooses the name of a new one, and can delete them|
+|`type = "table"`|Fixed properties, described in `fields`|
+|`entry`|Rule of every entry of a list or a map|
+|`fields`|Rules of the properties of a table, by name|
+|`ordered`|THe entries of a list can be moved with `^` and `v`|
+|`optional`|A property that can be added and deleted|
+|`title`|Property of an entry shown next to its key|
+|`default`|Value of a new entry or property|
+
+```lua
+{
+    ["machines"] = {
+        type = "list",
+        ordered = true,
+        entry = {
+            type = "table",
+            title = "name",
+            fields = {
+                id = {type = "integer", min = 1},
+                name = {type = "string", maxLength = 16},
+                uses = {type = "list", entry = {type = "string"}},
+                note = {type = "string", optional = true},
+            },
+        },
+    },
+}
+
+```
+
+A new entry is built from its rule: `default` it given, otherwise an empty string, `false`, `0` (or `min`), the first choice, an empty list or map, or a table with its non optional fields.
+
+A rule written with a path, such as `["machines.*.name"]`, replaces the whole rule found in `entry` or `fields` for that value. The path '""' targets the edited table itself.
+
+### Lua API
+
+```lua
+local editor = manager:find("editor")
+editor:setData(data, defaults, schema)
+editor:open()
+editor:isDirty()
+editor:getWorkingCopy()
+```
+
+|Method|Description|
+|---|---|
+|`editor:setData(data, defaults, schema)`|Replaces the edited table. Omitted `defaults` and `schema` are kept. Returns `true`, or `nil, message`|
+|`editor:open()`|Goes back to the first level and drops the unsaved changes|
+|`editor:isDirty()`|Returns `true` if there are unsaved changes|
+|`editor:getWorkingCopy()`|Returns a copy of the table being edited|
+
+These methods throw an error on other elements. `open` restarts from the last saved data, it does not call the `data` function again.
+
 ## API
 
 ### HTMLUA
@@ -554,6 +725,7 @@ After `build`, you can also read:
 |`element:isShown()`|Returns `true` if the element and all its parents are visible|
 |`element:setEnabled(enabled)`|Enables or disables a button or an input. Throws an error on the other elements. See [Disabling](#disabling)|
 |`element:isEnabled()`|Returns `false` if the element is disabled|
+|`element:setData(data, defaults, schema)`,`element:open()` , `element:isDirty`, `element:getWorkingCopy()`|For a `tableEditor`. See [Lua API](#lua-api)|
 
 Forms also have these methods:
 

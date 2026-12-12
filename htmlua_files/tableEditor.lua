@@ -707,7 +707,7 @@ function TableEditor.setup(self, templateData, manager)
     editor.toggle = button(1, 10, "", colors.blue)
     editor.off = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Off", background = colors.red})
     editor.message = frame:addLabel({x = 1, y = height - 2, text = ""})
-    editor.del = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Del"})
+    editor.del = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Del", background = colors.red})
     editor.up = frame:addButton({x = width - 12, y = height - 4, width = 3, height = 1, text = "^", background = colors.gray})
     editor.down = frame:addButton({x = width - 8, y = height - 4, width = 3, height = 1, text = "v", background = colors.gray})
 
