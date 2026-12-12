@@ -46,8 +46,17 @@ end
 
 --- Returns the keys of a table of the current level, without the hidden ones
 local function visibleKeys(editor, node)
+    local all = {}
+    for key in pairs(node) do all[key] = true end
+
+    local levelRule = TableModel.findRule(editor.schema, editor.path)
+    for name, field in pairs(levelRule and levelRule.fields or {}) do
+        if field.optional and node[name] == nil then all[name] = true end
+    end
+
+
     local list = {}
-    for _, key in ipairs(TableModel.sortedKeys(node)) do
+    for _, key in ipairs(TableModel.sortedKeys(all)) do
         local rule = TableModel.findRule(editor.schema, childPath(editor, key))
         if not (rule and rule.hiddenKey) then list[#list+1] = key end
     end
@@ -61,7 +70,13 @@ local function lineText(editor, key, value, inArray)
     local name = rule.label or (inArray and ("[%s]"):format(tostring(key)) or tostring(key))
     local kind = type(value)
 
+    if value == nil then return name .. " = (not set)" end
+
     if kind == "table" then
+        local entryTitle = rule.title and value[rule.title]
+        if type(entryTitle) == "string" or type(entryTitle) == "number" then
+            name = name .. " " .. tostring(entryTitle)
+        end
         return name .. (isAncestor(editor, value) and " <cycle>" or  " >")
     end
 
@@ -105,6 +120,8 @@ local function describe(editor, key)
 
     if TableModel.inherited(editor.schema, path, "readOnly") then
         info.widget = "readOnly"
+    elseif value == nil then
+        info.widget = "absent"
     elseif value == false and rule.nullable then
         info.widget = "off"
     elseif type(value) == "table" then
@@ -139,19 +156,41 @@ local function showEdit(editor, key)
     local isText = widget == "text"
     local hasStep = isText and info.type ~= "string" and type(info.rule.step) == "number"
     local canBeOff = info ~= nil and info.rule.nullable == true and widget ~= "off" and widget ~= "readOnly"
-    local canBeDeleted = key ~= nil and editor.kind ~= nil
+    
+    local siblings = TableModel.get(editor.working, editor.path)
+    local keyRule = key ~= nil and TableModel.findRule(editor.schema, childPath(editor, key)) or {}
+    local present = key ~= nil and siblings[key] ~= nil
+    local locked = key ~= nil and TableModel.inherited(editor.schema, childPath(editor, key), "readOnly") == true
+    local canBeDeleted = present and not locked and (editor.kind ~= nil or keyRule.optional == true)
+    local canBeMoved = editor.ordered and type(key) == "number"
+    
 
     editor.keyLabel.visible = info ~= nil or canBeDeleted
     editor.input.visible = isText
     editor.set.visible = isText
     editor.minus.visible = hasStep
     editor.plus.visible = hasStep
-    editor.toggle.visible = widget == "toggle" or widget == "choice" or widget == "off"
+    editor.toggle.visible = widget == "toggle" or widget == "choice" or widget == "off" or widget == "absent"
     editor.off.visible = canBeOff
     editor.del.visible = canBeDeleted
-    editor.del.x = canBeOff and editor.width - 10 or editor.width - 4
+    editor.up.visible = canBeMoved and key > 1
+    editor.down.visible = canBeMoved and siblings[key + 1] ~= nil
 
-    local room = editor.width - (canBeOff and 6 or 0) - (canBeDeleted and 6 or 0)
+    local right = editor.width
+    local function place(button, buttonWidth)
+        button.x = right - buttonWidth + 1
+        right = right - buttonWidth - 1
+    end
+    if canBeOff then place(editor.off, 5) end
+    if canBeDeleted then place(editor.del, 5) end
+
+    if canBeMoved then
+        place(editor.down, 3)
+        place(editor.up, 3)
+    end
+
+
+    local room = right
     if not info then 
         if canBeDeleted then
             local value = TableModel.get(editor.working, editor.path)[key]
@@ -176,6 +215,9 @@ local function showEdit(editor, key)
     elseif widget == "off" then
         editor.toggle.width = 10
         editor.toggle:setText("On")
+    elseif widget == "absent" then
+        editor.toggle.width = 10
+        editor.toggle:setText("Add")
     elseif isText then
         editor.input.width = editor.width - (hasStep and 15 or 7)
         editor.input.replaceChar = info.rule.hidden and "*" or false
@@ -209,6 +251,8 @@ local function render(editor, selectKey, offset)
     end
     editor.keys = shownKeys
     editor.kind = kind
+    local levelRule = TableModel.findRule(editor.schema, editor.path)
+    editor.ordered = kind == "list" and levelRule ~= nil and levelRule.ordered == true
     editor.addLine = nil
     if kind then
         editor.addLine = #items + 1
@@ -334,6 +378,18 @@ local function pressDelete(editor)
     showMessage(editor, "Click again to delete", colors.orange)
 end
 
+local function moveEntry(editor, direction)
+    local key = editor.selectedKey
+    if type(key) ~= "number" then return end
+
+    local node = TableModel.get(editor.working, editor.path)
+    local target = key + direction
+    if node[target] == nil then return end
+
+    node[key], node[target] = node [target], node[key]
+    afterChange(editor, target)
+end
+
 local function submit(editor)
     if editor.adding then
         submitName(editor)
@@ -402,6 +458,8 @@ local function activate(editor)
         nextChoice(editor)
     elseif widget == "off" then
         restoreDefault(editor)
+    elseif widget == "absent" then
+        addEntry(editor, editor.edited.key)
     end
 
 end
@@ -546,6 +604,8 @@ function TableEditor.setup(self, templateData, manager)
     editor.off = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Off", background = colors.red})
     editor.message = frame:addLabel({x = 1, y = height - 2, text = ""})
     editor.del = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Del"})
+    editor.up = frame:addButton({x = width - 12, y = height - 4, width = 3, height = 1, text = "^", background = colors.gray})
+    editor.down = frame:addButton({x = width - 8, y = height - 4, width = 3, height = 1, text = "v", background = colors.gray})
 
     editor.list:onChange(function(list)
         local index = list:getSelectedIndex()
@@ -560,6 +620,8 @@ function TableEditor.setup(self, templateData, manager)
     editor.toggle:onClick(function() activate(editor) end)
     editor.off:onClick(function() changeValue(editor, false) end)
     editor.del:onClick(function() pressDelete(editor) end)
+    editor.up:onClick(function() moveEntry(editor, -1) end)
+    editor.down:onClick(function() moveEntry(editor, 1) end)
 
     editor.list:onClick(function(list, _, x, y)
         if list:getScrollInfo().show and x == list.width then return end
@@ -571,7 +633,7 @@ function TableEditor.setup(self, templateData, manager)
         if key == keys.enter and widget == "text" then 
             editor.input:focus()
             editor.input:handleKey("key", keys["end"])
-        elseif key == keys.enter and (widget == "toggle" or widget == "choice" or widget == "off") then
+        elseif key == keys.enter and (widget == "toggle" or widget == "choice" or widget == "off" or widget == "absent") then
             activate(editor)
         elseif key == keys.enter or key == keys.right then
             openLine(editor, list:getSelectedIndex()) 
