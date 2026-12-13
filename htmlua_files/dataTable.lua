@@ -1,11 +1,13 @@
 local modulePrefix = (...):match("^(.-)[^%./]+$") or ""
 local Model = require(modulePrefix .. "dataTableModel")
 local TableModel = require(modulePrefix .. "tableModel")
+local ChoiceList = require(modulePrefix .. "choiceList")
 
 local DataTable = {}
 
 --- Fields of the template used by the table
-DataTable.FIELDS = {"data", "columns", "canAdd", "canRemove", "validate", "onRowAdd", "onRowChange", "onRowRemove", "onRowSelect"}
+DataTable.FIELDS = {"data", "columns", "canAdd", "canRemove", "highlightedBackground", "highlightedForeground",
+    "validate", "onRowAdd", "onRowChange", "onRowRemove", "onRowSelect"}
 
 local MIN_HEIGHT = 4
 local DELETE_DELAY = 3
@@ -80,7 +82,9 @@ local function move(view)
         widget.x, widget.y, widget.width = cell.x, y + 1, cell.width
     end
 
-    view.cursor:setText(Model.fit(cellShown(view, cell, view.current), cell.width))
+    if not view.choosing then
+        view.cursor:setText(Model.fit(cellShown(view, cell, view.current), cell.width))
+    end
 end
 
 --- Scroll to the current row, then place the cursor
@@ -328,6 +332,41 @@ local function commit(view)
     return id
 end
 
+local function closeChoice(view)
+    if not view.choosing then return end
+    view.choosing = nil
+    view.picker:close()
+    move(view)
+end
+
+local function choicesOf(view, column, id)
+    if type(column.choices) == "table" then
+        return column.choices
+    end
+
+    local row = view.data[id]
+    if id == DRAFT then id, row = view.draft.id, view.draft.row end
+    return view.providers[column](view.element, id, TableModel.copy(row))
+end
+
+local function openChoices(view)
+    local id, index = view.current, view.column
+
+    local last = view.lastCancelled
+    view.lastCancelled = nil
+    if last and last.id == id and last.column == index and os.clock() - last.time <= 0.1 then return end
+
+    local column =view.cells[index].column
+    local choices = choicesOf(view, column, id)
+    if type(choices) ~= "table" or #choices == 0 then
+        return say(view, "No choice available", colors.red)
+    end
+
+    place(view)
+    view.choosing = {id = id, column = index}
+    view.picker:openFor(view.cursor, choices, valueAt(view, id, column))
+end
+
 local function startEdit(view)
     local column = view.cells[view.column].column
     local value = valueAt(view, view.current, column)
@@ -347,7 +386,10 @@ local function activate(view)
     local column = view.cells[view.column].column
     if not column then return delete(view) end
 
-    if column.type == "boolean" and not column.choices then
+
+    if column.choices then
+        openChoices(view)
+    elseif column.type == "boolean" then
         change(view, view.current, column, not valueAt(view, view.current, column))
         move(view)
     elseif isTyped(column) then
@@ -402,11 +444,12 @@ local function add(view)
 
     for index, cell in ipairs(view.cells) do
         local column = cell.column
-        if isTyped(column) and (column.id or column.required) then
+        if column and (column.id or column.required) and (isTyped(column) or column.choices) then
             local value = valueAt(view, DRAFT, column)
             if value == nil or value == "" then
                 view.column = index
-                return startEdit(view)
+                view.list:focus()
+                return activate(view)
             end
         end
     end
@@ -446,6 +489,7 @@ end
 local function onClick(view, x, y)
     local list = view.list
 
+    view.lastCancelled = nil
     local blurred = view.blurred
     view.blurred = nil
     if blurred and os.clock() - blurred.time > 0.1 then blurred = nil end
@@ -482,8 +526,34 @@ local function bindWidgets(view, frame)
 
     list:onClick(function(_,_, x, y) onClick(view, x, y) end)
     list:onKey(function(_, key) onKey(view, key) end)
-    list:onScroll(function () move(view) end)
-    list:on("drag", function () move(view) end)
+
+    local function scrolled()
+        if view.choosing then
+            closeChoice(view)
+            list:focus()
+        end
+        move(view)
+    end
+
+    list:onScroll(scrolled)
+    list:on("drag", scrolled)
+
+    view.picker = frame:addChoiceList(view.highlight)
+    view.picker:onPick(function (_, value)
+        local choosing = view.choosing
+        view.choosing = nil
+        change(view, choosing.id, view.cells[choosing.column].column, value)
+        move(view)
+    end)
+
+    view.picker:onCancel(function (_, byBlur)
+        local choosing = view.choosing
+        view.choosing = nil
+        if byBlur then
+            view.lastCancelled = {id = choosing.id, column = choosing.column, time = os.clock()}
+        end
+        move(view)
+    end)
 
     view.cursor:onClick(function ()
         list:focus()
@@ -493,7 +563,7 @@ local function bindWidgets(view, frame)
 
     view.cursor:onScroll(function (_, direction)
         list:setOffset(list.offset + direction)
-        move(view)
+        scrolled()
     end)
 
     view.input:onEnter(function()
@@ -526,6 +596,7 @@ function DataTable.setFilter(self, text)
     view.filter = text or ""
     view.blurred = nil
     view.pending = nil
+    closeChoice(view)
     render(view)
     view.list:setOffset(0)
     move(view)
@@ -550,7 +621,7 @@ function DataTable.setup(self, templateData, manager)
     local addable, removable = templateData.canAdd ~= false, templateData.canRemove ~= false
 
     local idColumn = Model.idColumn(columns)
-    if addable and idColumn and not idColumn.type then
+    if addable and idColumn and not idColumn.type and not idColumn.choices then
         return nil, "columns: the id column needs a type to add rows, or set canAdd to false"
     end
 
@@ -560,6 +631,30 @@ function DataTable.setup(self, templateData, manager)
     local call, actionError = self._resolveAction(templateData.data, manager)
     if call == nil then return nil, "data: " .. actionError end
     if not call then return nil, "data: function name expected" end
+
+    local providers = {}
+    for index, column in ipairs(columns) do
+        if type(column.choices) == "string" then
+            local choices, choicesError = self._resolveAction(column.choices, manager)
+            if not choices then
+                return nil, ("columns: #%d: choices: %s"):format(index, choicesError or "function name expected")
+            end
+            providers[column] = choices
+        elseif column.choices ~= nil and type(column.choices) ~= "table" then
+            return nil, ("columns: #%d: choices: list or function name expected"):format(index)
+        end
+    end
+
+    local highlight = {}
+    for _, field in ipairs({"highlightedBackground", "highlightedForeground"}) do
+        local name = templateData[field]
+        if name ~= nil then
+            if type(colors[name]) ~= "number" then
+                return nil, ("%s: unknown color '%s'"):format(field, tostring(name))
+            end
+            highlight[field] = colors[name]
+        end
+    end
 
     local data = call(self)
     idColumn = Model.idColumn(columns)
@@ -575,6 +670,8 @@ function DataTable.setup(self, templateData, manager)
 
     local view = {
         element = self,
+        providers = providers,
+        highlight = highlight,
         data = TableModel.copy(data),
         idColumn = idColumn,
         cells = cells,
@@ -602,6 +699,7 @@ function DataTable.setup(self, templateData, manager)
     view.list = frame:addList({x = 1, y = 2, width = width, height = height - 3})
     view.message = frame:addLabel({x = 1, y = height - 1, width = width, height = 1, text = ""})
     view.count = frame:addLabel({x = 11, y = height, text = ""})
+    ChoiceList.register(frame)
     bindWidgets(view, frame)
 
     if addable then
@@ -611,6 +709,7 @@ function DataTable.setup(self, templateData, manager)
     self.dataTable = view
     self.onPageShown = function () view.list:focus() end
     self.onPageHidden = function () 
+        closeChoice(view)
         commit(view)
         view.pending, view.draft, view.blurred = nil, nil, nil
         render(view)
