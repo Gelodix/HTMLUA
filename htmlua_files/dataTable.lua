@@ -31,6 +31,7 @@ local function valueOf(column, id, record)
     return record[column.key]
 end
 
+
 --- Check the shape of the records returned by 'data' function
 local function checkData(data, isMap)
     if type(data) ~= "table" then return nil, "data: the function must return a table" end
@@ -188,6 +189,8 @@ local function tryCreate(view)
         render(view)
         return DRAFT
     end
+
+    if view.data[id] ~= nil then return refuse(("'%s' already exists"):format(tostring(id))) end
 
     if view.validate then
         local ok, message = view.validate(view.element, id, TableModel.copy(row))
@@ -430,20 +433,24 @@ local function goTo(view, index, column, keepMessage)
     end
 end
 
+local function newRow(view, values)
+    local row = TableModel.copy(values or {})
+    for _, cell in ipairs(view.cells) do
+        local column = cell.column
+        if column and not column.id and row[column.key] == nil then
+            row[column.key] = TableModel.copy(column.default)
+            if row[column.key] == nil and column.type == "boolean" then row[column.key] = false end
+        end
+    end
+    return row
+end
+
 --- Start a new row with the default values
 local function add(view)
     if not view.addable then return end
 
     if not view.draft then
-        local row = {}
-        for _, cell in ipairs(view.cells) do
-            local column = cell.column
-            if column and not column.id then
-                row[column.key] = TableModel.copy(column.default)
-                if row[column.key] == nil and column.type == "boolean" then row[column.key] = false end
-            end
-        end
-        view.draft = {row = row}
+        view.draft = {row = newRow(view)}
     end
 
     view.pending = nil
@@ -595,6 +602,107 @@ local function bindWidgets(view, frame)
         local newId = commit(view)
         view.blurred = {time = os.clock(), shown = shown, offset = offset, id = id, newId = newId}
     end)
+end
+
+--- Prepare a change of the data made by the program
+--- @param dropInput boolean The row of the input is removed or replaced
+local function beforeChange(view, dropInput)
+    if view.choosing then
+        closeChoice(view)
+        view.list:focus()
+    end
+    if view.editing and dropInput then
+        view.editing = false
+        view.list:focus()
+    end
+    view.blurred, view.pending = nil, nil
+end
+
+local function shift(view, first, delta)
+    local function follow(id)
+        if type(id) == "number" and id >= first then return id + delta end
+        return id
+    end
+    view.current = follow(view.current)
+    if view.editing then view.edit.id = follow(view.edit.id) end
+end
+
+--- Replace every row
+--- @param self Element
+--- @param data table
+--- @return true|nil ok
+--- @return string|nil message
+function DataTable.setData(self, data)
+    local view = self.dataTable
+    if type(data) ~= "table" then return nil, "data: table expected" end
+    local valid, message = checkData(data, view.idColumn ~= nil)
+    if not valid then return nil, message end
+
+    beforeChange(view, true)
+    view.draft = nil
+    view.data = TableModel.copy(data)
+    say(view)
+    render(view)
+    return true
+end
+
+--- Return a copy of the table data
+function DataTable.getData(self)
+    return TableModel.copy(self.dataTable.data)
+end
+
+--- Add a row
+--- @param self Element
+--- @param row table Missing values take the default of their column
+--- @param id any Key of a map, or position in a list (at the end if nil)
+--- @return true|nil ok
+--- @return any idOrMessage
+function DataTable.addRow(self, row, id)
+    local view = self.dataTable
+    if type(row) ~= "table" then return nil, "row: table expected" end
+
+    if view.idColumn then
+        if type(id) ~= "string" and type(id) ~= "number" then return nil, "id: string or number expected" end
+        if view.data[id] ~= nil then return nil, ("'%s' already exists"):format(tostring(id)) end
+    else
+        local last = #view.data + 1
+        if id == nil then id = last end
+        if type(id) ~= "number" or id % 1 ~= 0 or id < 1 or id > last then
+            return nil, ("id: position from 1 to %d expected"):format(last)
+        end
+    end
+
+    beforeChange(view)
+    local data = shallow(view.data)
+    if view.idColumn then
+        data[id] = newRow(view, row)
+    else
+        table.insert(data, id, newRow(view, row))
+        shift(view, id, 1)
+    end
+
+    view.data = data
+    render(view)
+    return true, id
+end
+
+function DataTable.removeRow(self, id)
+    local view = self.dataTable
+    if view.data[id] == nil then return nil, ("no row '%s'"):format(tostring(id)) end
+
+    beforeChange(view, view.editing and view.edit.id == id)
+    local data = shallow(view.data)
+
+    if view.idColumn then
+        data[id] = nil
+    else
+        table.remove(data, id)
+        shift(view, id + 1, -1)
+    end
+
+    view.data = data
+    render(view)
+    return true
 end
 
 --- Show only the rows matching every word of the text

@@ -889,8 +889,28 @@ function Element:_tableEditor(method)
     return self.editor
 end 
 
---- replace the edited data
+function Element:_dataTable(method)
+    if not self.dataTable then error(method .. ": not a dataTable", 3) end
+end
+
+function Element:getData()
+    self:_dataTable("getData")
+    return DataTable.getData(self)
+end
+
+function Element:addRow(row, id)
+    self:_dataTable("addRow")
+    return DataTable.addRow(self, row, id)
+end
+
+function Element:removeRow(id)
+    self:_dataTable("removeRow")
+    return DataTable.removeRow(self, id)
+end
+
+--- replace the edited data, or the rows of a dataTable
 function Element:setData(data, defaults, schema)
+    if self.dataTable then return DataTable.setData(self, data) end
     self:_tableEditor("setData")
     return TableEditor.setData(self, data, defaults, schema)
 end
