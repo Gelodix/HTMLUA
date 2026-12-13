@@ -918,7 +918,7 @@ end
 
 --- nothing to do for a simple element
 function Element:_pageHidden()
-
+    if self.onPageHidden then self:onPageHidden() end
 end
 
 return Element
