@@ -1,5 +1,6 @@
 local modulePrefix = (...):match("^(.-)[^%./]+$") or ""
 local TableEditor = require(modulePrefix .. "tableEditor")
+local DataTable = require(modulePrefix .. "dataTable")
 
 --- @class Element
 --- @field name string Name of the element
@@ -332,7 +333,8 @@ Element.TYPES = {
     dropdown          = {add = "addDropdown", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input", canDisable = true},
     list              = {add = "addList", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input", canDisable = true},
     paragraph         = {add = "addLabel", fields = PARAGRAPH_FIELDS, stateText = true, wrap = true},
-    tableEditor       = {add = "addFrame", fields = TableEditor.FIELDS, fill = true, setup = TableEditor.setup}
+    tableEditor       = {add = "addFrame", fields = TableEditor.FIELDS, fill = true, setup = TableEditor.setup},
+    dataTable         = {add = "addFrame", fields = DataTable.FIELDS, fill = true, setup = DataTable.setup}
 }
 
 --- Describe a element for error messages
@@ -841,12 +843,14 @@ function Element:setItems(items)
 end
 
 function Element:setFilter(text)
-    if not self.hasItems then
+    if not self.hasItems and not self.dataTable then
         error(("Element:setFilter: %s has no items"):format(Element._describe(self)), 2)
     end
     if text ~= nil and type(text) ~= "string" then
         error("Element:setFilter: string expected")
     end
+
+    if self.dataTable then return DataTable.setFilter(self, text) end
 
     local value = self:getValue()
     self.filter = text ~= nil and text ~= "" and text:lower() or nil
