@@ -5,9 +5,11 @@ local TableModel = require(modulePrefix .. "tableModel")
 local DataTable = {}
 
 --- Fields of the template used by the table
-DataTable.FIELDS = {"data", "columns", "validate", "onRowChange", "onRowSelect"}
+DataTable.FIELDS = {"data", "columns", "canAdd", "canRemove", "validate", "onRowAdd", "onRowChange", "onRowRemove", "onRowSelect"}
 
 local MIN_HEIGHT = 4
+local DELETE_DELAY = 3
+local DRAFT = {}
 
 local TYPED = {string = true, integer = true, number = true}
 
@@ -44,6 +46,19 @@ local function checkData(data, isMap)
     return true
 end
 
+local function valueAt(view, id, column)
+    if id == DRAFT then
+        if column.id then return view.draft.id end
+        return view.draft.row[column.key]
+    end
+    return valueOf(column, id, view.data[id])
+end
+
+local function cellShown(view, cell, id)
+    if not cell.column then return view.pending == id and "?" or "X" end
+    return Model.cellText(cell.column, valueAt(view, id, cell.column))
+end
+
 --- show a text on the message line
 local function say(view, text, color)
     view.message.foreground = color or colors.white
@@ -65,8 +80,7 @@ local function move(view)
         widget.x, widget.y, widget.width = cell.x, y + 1, cell.width
     end
 
-    local value = valueOf(cell.column, view.current, view.data[view.current])
-    view.cursor:setText(Model.fit(Model.cellText(cell.column, value), cell.width))
+    view.cursor:setText(Model.fit(cellShown(view, cell, view.current), cell.width))
 end
 
 --- Scroll to the current row, then place the cursor
@@ -82,6 +96,12 @@ local function render(view)
         return Model.cellText(view.idColumn, id)
     end)
 
+    local function lineText(id)
+        local texts = {}
+        for i, cell in ipairs(view.cells) do texts[i] = cellShown(view, cell, id) end
+        return Model.rowText(view.cells, texts)
+    end
+
     local previous = indexOf(view.shown, view.current)
     local items = {}
     view.shown = {}
@@ -89,24 +109,30 @@ local function render(view)
         local texts, searched = {}, {}
         for i, cell in ipairs(view.cells) do
             local column = cell.column
-            local value = valueOf(column, id, view.data[id])
-            texts[i] = Model.cellText(column, value)
-            if column.filter ~= false then
-                searched[#searched+1] = texts[i]
+            if column and column.filter ~= false then
+                local value = valueAt(view, id, column)
+                searched[#searched+1] = Model.cellText(column, value)
                 if value ~= nil then searched[#searched+1] = tostring(value) end
             end
         end
         if Model.matches(view.filter, searched) then
             view.shown[#view.shown+1] = id
-            items[#items+1] = {text = Model.rowText(view.cells, texts)}
+            items[#items+1] = {text = lineText(id)}
         end
+    end
+
+    view.count:setText(("%d/%d rows"):format(#view.shown, #ids))
+
+    if view.draft then
+        view.shown[#view.shown+1] = DRAFT
+        items[#items+1] = {text = lineText(DRAFT)}
     end
 
     local offset = view.list.offset
     view.list:clearItemSelection(false)
     view.list:setItems(items)
     view.list:setOffset(offset)
-    view.count:setText(("%d/%d rows"):format(#view.shown, #ids))
+    
 
     if not indexOf(view.shown, view.current) then
         view.current = view.shown[math.max(1, math.min(previous or 1, #view.shown))]
@@ -114,9 +140,118 @@ local function render(view)
     place(view)
 end
 
+--- Copy the collection, with the records shared
+local function shallow(data)
+    local result = {}
+    for id, record in pairs(data) do result[id] = record end
+    return result
+end
+
+--- Tell if every required cell of the row being added has a value
+local function isComplete(view)
+    for _, cell in ipairs(view.cells) do
+        local column = cell.column
+        if column and (column.id or column.required) then
+            local value = valueAt(view, DRAFT, column)
+            if value == nil or value == "" then return false end
+        end
+    end
+    return true
+end
+
+--- Add the draft of the data when it is complete and accepted
+--- @return any id Id of the new row
+local function tryCreate(view)
+    if not isComplete(view) then
+        render(view)
+        return DRAFT
+    end
+
+    local id = view.idColumn and view.draft.id or #view.data + 1
+    local row = view.draft.row
+
+    local function refuse(message)
+        say(view, message or "Refused", colors.red)
+        render(view)
+        return DRAFT
+    end
+
+    if view.validate then
+        local ok, message = view.validate(view.element, id, TableModel.copy(row))
+        if not ok then return refuse(message) end
+    end
+
+    local data = shallow(view.data)
+    data[id] = row
+
+    if view.onRowAdd then
+        local ok, message = view.onRowAdd(view.element, id, TableModel.copy(row), TableModel.copy(data))
+        if not ok then return refuse(message) end
+    end
+
+    view.data = data
+    view.draft = nil
+    if view.current == DRAFT then view.current = id end
+    say(view, "Row added", colors.lime)
+    render(view)
+    return id
+end
+
+--- Remove a row, once confirmed
+local function remove(view, id)
+    local data = shallow(view.data)
+    if view.idColumn then data[id] = nil else table.remove(data, id) end
+    view.pending = nil
+
+    if view.onRowRemove then
+        local ok, message = view.onRowRemove(view.element, id, TableModel.copy(view.data[id]), TableModel.copy(data))
+        if not ok then
+            say(view, message or "Refused", colors.red)
+            return render(view)
+        end
+    end
+
+    view.data = data
+    say(view, "Row deleted", colors.lime)
+    render(view)
+end
+
+local function delete(view)
+    local id = view.current
+    if not view.removable or id == nil then return end
+
+    if id == DRAFT then
+        view.draft = nil
+        say(view, "New row discarded", colors.orange)
+        return render(view)
+    end
+
+    if view.pending == id and view.clock() - view.pendingAt <= DELETE_DELAY then
+        return remove(view, id)
+    end
+    view.pending, view.pendingAt = id, view.clock()
+    say(view, "Delete again to confirm", colors.orange)
+    render(view)
+end
+
 --- Ask the validation and the action, then keep the new value
 --- @return any id Id of the row after the change
 local function change(view, id, column, value)
+    view.pending = nil
+
+    if id == DRAFT then
+        if column.id then
+            if view.data[value] ~= nil then
+                say(view, ("'%s' already exists"):format(tostring(value)), colors.red)
+                return DRAFT
+            end
+            view.draft.id = value
+        else
+            view.draft.row[column.key] = value
+        end
+        return tryCreate(view)
+    end
+
     local record = view.data[id]
     local row = TableModel.copy(record)
     local newId, key, oldValue = id, column.key, nil
@@ -142,8 +277,7 @@ local function change(view, id, column, value)
         end
     end
 
-    local data = {}
-    for otherId, other in pairs(view.data) do data[otherId] = other end
+    local data = shallow(view.data)
     data[id] = nil
     data[newId] = row
 
@@ -196,7 +330,7 @@ end
 
 local function startEdit(view)
     local column = view.cells[view.column].column
-    local value = valueOf(column, view.current, view.data[view.current])
+    local value = valueAt(view, view.current, column)
     local text = value == nil and "" or tostring(value)
 
     view.editing = true
@@ -211,9 +345,10 @@ end
 local function activate(view)
     if view.current == nil then return end
     local column = view.cells[view.column].column
+    if not column then return delete(view) end
 
     if column.type == "boolean" and not column.choices then
-        change(view, view.current, column, not view.data[view.current][column.key])
+        change(view, view.current, column, not valueAt(view, view.current, column))
         move(view)
     elseif isTyped(column) then
         startEdit(view)
@@ -224,13 +359,58 @@ local function goTo(view, index, column, keepMessage)
     if #view.shown == 0 then return end
     local id = view.shown[math.max(1, math.min(#view.shown, index))]
     local otherRow = id ~= view.current
+    local otherCell = otherRow or column ~= view.column
 
     view.current, view.column = id, column
     if not keepMessage then say(view) end
-    place(view)
-    if otherRow and view.onRowSelect then
+
+    local redraw = false
+    if view.pending ~= nil and otherCell then
+        view.pending, redraw = nil, true
+    end
+    if view.draft and id ~= DRAFT then
+        view.draft, redraw = nil, true
+        if not keepMessage then say(view, "New row discarded", colors.orange) end
+    end
+    if redraw then render(view) else place(view) end
+
+    if otherRow and id ~= DRAFT and view.onRowSelect then
         view.onRowSelect(view.element, id, TableModel.copy(view.data[id]))
     end
+end
+
+--- Start a new row with the default values
+local function add(view)
+    if not view.addable then return end
+
+    if not view.draft then
+        local row = {}
+        for _, cell in ipairs(view.cells) do
+            local column = cell.column
+            if column and not column.id then
+                row[column.key] = TableModel.copy(column.default)
+                if row[column.key] == nil and column.type == "boolean" then row[column.key] = false end
+            end
+        end
+        view.draft = {row = row}
+    end
+
+    view.pending = nil
+    view.current = DRAFT
+    say(view, "New row")
+    if tryCreate(view) ~= DRAFT then return view.list:focus() end
+
+    for index, cell in ipairs(view.cells) do
+        local column = cell.column
+        if isTyped(column) and (column.id or column.required) then
+            local value = valueAt(view, DRAFT, column)
+            if value == nil or value == "" then
+                view.column = index
+                return startEdit(view)
+            end
+        end
+    end
+    view.list:focus()
 end
 
 local function nextTyped(view, from)
@@ -256,6 +436,8 @@ local function onKey(view, key)
     elseif key == keys.home then goTo(view, 1, column)
     elseif key == keys["end"] then goTo(view, #view.shown, column)
     elseif key == keys.enter or key == keys.numPadEnter then activate(view)
+    elseif key == keys.delete then delete(view)
+    elseif key == keys.insert then add(view)
     elseif key == keys.space then
         if not isTyped(view.cells[column].column) then activate(view) end
     else place(view) end
@@ -343,6 +525,7 @@ function DataTable.setFilter(self, text)
     local view = self.dataTable
     view.filter = text or ""
     view.blurred = nil
+    view.pending = nil
     render(view)
     view.list:setOffset(0)
     move(view)
@@ -359,7 +542,19 @@ function DataTable.setup(self, templateData, manager)
     local ok, message = Model.checkColumns(columns)
     if not ok then return nil, message end
 
-    local cells, layoutMessage = Model.layout(columns, width, false)
+    for _, field in ipairs({"canAdd", "canRemove"}) do
+        if templateData[field] ~= nil and type(templateData[field]) ~= "boolean" then
+            return nil, field .. ": boolean expected"
+        end
+    end
+    local addable, removable = templateData.canAdd ~= false, templateData.canRemove ~= false
+
+    local idColumn = Model.idColumn(columns)
+    if addable and idColumn and not idColumn.type then
+        return nil, "columns: the id column needs a type to add rows, or set canAdd to false"
+    end
+
+    local cells, layoutMessage = Model.layout(columns, width, removable)
     if not cells  then return nil, layoutMessage end
 
     local call, actionError = self._resolveAction(templateData.data, manager)
@@ -367,12 +562,12 @@ function DataTable.setup(self, templateData, manager)
     if not call then return nil, "data: function name expected" end
 
     local data = call(self)
-    local idColumn = Model.idColumn(columns)
+    idColumn = Model.idColumn(columns)
     local valid, dataMessage = checkData(data, idColumn ~= nil)
     if not valid then return nil, dataMessage end
 
     local actions = {}
-    for _, field in ipairs({"validate", "onRowChange", "onRowSelect"}) do
+    for _, field in ipairs({"validate", "onRowAdd", "onRowChange", "onRowRemove", "onRowSelect"}) do
         local action, actionMessage = self._resolveAction(templateData[field], manager)
         if action == nil then return nil, field .. ": " .. actionMessage end
         actions[field] = action or nil
@@ -388,14 +583,19 @@ function DataTable.setup(self, templateData, manager)
         shown = {},
         column = 1,
         editing = false,
+        addable = addable,
+        removable = removable,
+        clock = os.clock,
         validate = actions.validate,
+        onRowAdd = actions.onRowAdd,
         onRowChange = actions.onRowChange,
+        onRowRemove = actions.onRowRemove,
         onRowSelect = actions.onRowSelect,
     }
 
     local titles = {}
     for i, cell in ipairs(cells) do
-        titles[i] = tostring(cell.column.title or cell.column.key or "")
+        titles[i] = cell.column and tostring(cell.column.title or cell.column.key or "") or ""
     end
     frame:addLabel({x = 1, y = 1, width = width, background = colors.gray, text = Model.fit(Model.rowText(cells, titles), width)})
 
@@ -404,9 +604,17 @@ function DataTable.setup(self, templateData, manager)
     view.count = frame:addLabel({x = 11, y = height, text = ""})
     bindWidgets(view, frame)
 
+    if addable then
+        frame:addButton({x = 1, y = height, width = 9, height = 1, text = "+ Add", background = colors.green}):onClick(function () add(view) end)
+    end
+
     self.dataTable = view
     self.onPageShown = function () view.list:focus() end
-    self.onPageHidden = function () commit(view) end
+    self.onPageHidden = function () 
+        commit(view)
+        view.pending, view.draft, view.blurred = nil, nil, nil
+        render(view)
+    end
     render(view)
     return true
 end
