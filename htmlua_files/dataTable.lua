@@ -56,9 +56,18 @@ local function valueAt(view, id, column)
     return valueOf(column, id, view.data[id])
 end
 
+--- Text shown for a value: what 'format' returns, else the plain value
+local function textOf(view, column, id, value)
+    local format = view.formats[column]
+    if not format or value == nil then return Model.cellText(column, value) end
+    local row = view.data[id]
+    if id == DRAFT then id, row = view.draft.id, view.draft.row end
+    return tostring(format(view.element, value, id, TableModel.copy(row)) or "")
+end
+
 local function cellShown(view, cell, id)
     if not cell.column then return view.pending == id and "?" or "X" end
-    return Model.cellText(cell.column, valueAt(view, id, cell.column))
+    return textOf(view, cell.column, id, valueAt(view, id, cell.column))
 end
 
 --- show a text on the message line
@@ -97,7 +106,7 @@ end
 --- Draw the rows matching the filter
 local function render(view)
     local ids = Model.order(view.data, view.idColumn ~= nil, function (id)
-        return Model.cellText(view.idColumn, id)
+        return textOf(view, view.idColumn, id, id)
     end)
 
     local function lineText(id)
@@ -110,12 +119,12 @@ local function render(view)
     local items = {}
     view.shown = {}
     for _, id in ipairs(ids) do
-        local texts, searched = {}, {}
+        local searched = {}
         for i, cell in ipairs(view.cells) do
             local column = cell.column
             if column and column.filter ~= false then
                 local value = valueAt(view, id, column)
-                searched[#searched+1] = Model.cellText(column, value)
+                searched[#searched+1] = textOf(view, column, id, value)
                 if value ~= nil then searched[#searched+1] = tostring(value) end
             end
         end
@@ -632,6 +641,15 @@ function DataTable.setup(self, templateData, manager)
     if call == nil then return nil, "data: " .. actionError end
     if not call then return nil, "data: function name expected" end
 
+    local formats = {}
+    for index, column in ipairs(columns) do
+        local format, formatError = self._resolveAction(column.format, manager)
+        if format == nil then
+            return nil, ("columns: #%d: format: %s"):format(index, formatError)
+        end
+        formats[column] = format or nil
+    end
+
     local providers = {}
     for index, column in ipairs(columns) do
         if type(column.choices) == "string" then
@@ -657,7 +675,6 @@ function DataTable.setup(self, templateData, manager)
     end
 
     local data = call(self)
-    idColumn = Model.idColumn(columns)
     local valid, dataMessage = checkData(data, idColumn ~= nil)
     if not valid then return nil, dataMessage end
 
@@ -671,6 +688,7 @@ function DataTable.setup(self, templateData, manager)
     local view = {
         element = self,
         providers = providers,
+        formats = formats,
         highlight = highlight,
         data = TableModel.copy(data),
         idColumn = idColumn,
