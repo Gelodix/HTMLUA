@@ -572,7 +572,7 @@ Leaving with unsaved changes  takes two clicks on **Back**. The first one showin
 |Key|Effect|
 |---|---|
 |Up, Down|Select a line|
-|Enter|Open a table, edit a value, switch a boolean, take the next choice, or add an entry|
+|Enter|Open a table, edit a value, switch a boolean, open the list of choices, or add an entry|
 |Right|Open a table|
 |Left, Backspace|Go back one level|
 |Delete|Delete the entry (press twice), or swtich the value off|

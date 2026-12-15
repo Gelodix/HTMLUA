@@ -1,6 +1,7 @@
 --- Editor of a Lua table, built inside a frame. Used by the "tableEditor" element type
 local modulePrefix = (...):match("^(.-)[^%./]+$") or ""
 local TableModel = require(modulePrefix .. "tableModel")
+local ChoiceList = require(modulePrefix .. "choiceList")
 
 local TableEditor = {}
 
@@ -140,8 +141,16 @@ local function describe(editor, key)
     return info
 end
 
+local function closeChoice(editor)
+    if editor.picker and editor.picker:isOpen() then
+        editor.picker:close()
+        editor.list:focus()
+    end
+end
+
 --- Show the widgets matching the value of a key, hide them if it can't be edited
 local function showEdit(editor, key)
+    closeChoice(editor)
     local info
     if key ~= nil then info = describe(editor, key) end
 
@@ -211,8 +220,8 @@ local function showEdit(editor, key)
         editor.toggle.width = 10
         editor.toggle:setText(tostring(info.value))
     elseif widget == "choice" then
-        editor.toggle.width = editor.width
-        editor.toggle:setText("< " .. tostring(info.value) .. " >")
+        editor.toggle.width = math.min(editor.width, 20)
+        editor.toggle:setText(tostring(info.value))
     elseif widget == "off" then
         editor.toggle.width = 10
         editor.toggle:setText("On")
@@ -423,7 +432,7 @@ local function stepValue(editor, direction)
 end
 
 --- Choose the value following the current one, going back to the first after the last
-local function nextChoice(editor)
+local function openChoice(editor)
     local edited = editor.edited
     local choices = edited.rule.choices
     if type(choices) == "string" then
@@ -434,11 +443,8 @@ local function nextChoice(editor)
         return
     end
 
-    local current = 0
-    for index, choice in ipairs(choices) do
-        if choice == edited.value then current = index end
-    end
-    changeValue(editor, choices[current % #choices + 1])
+    editor.list:focus()
+    editor.picker:openFor(editor.toggle, choices, edited.value)
 end
 
 --- put back a copy of the default value
@@ -456,7 +462,7 @@ local function activate(editor)
     if widget == "toggle" then 
         changeValue(editor, not editor.edited.value)
     elseif widget == "choice" then
-        nextChoice(editor)
+        openChoice(editor)
     elseif widget == "off" then
         restoreDefault(editor)
     elseif widget == "absent" then
@@ -710,6 +716,9 @@ function TableEditor.setup(self, templateData, manager)
     editor.del = frame:addButton({x = width - 4, y = height - 4, width = 5, height = 1, text = "Del", background = colors.red})
     editor.up = frame:addButton({x = width - 12, y = height - 4, width = 3, height = 1, text = "^", background = colors.gray})
     editor.down = frame:addButton({x = width - 8, y = height - 4, width = 3, height = 1, text = "v", background = colors.gray})
+    ChoiceList.register(frame)
+    editor.picker = frame:addChoiceList()
+    editor.picker:onPick(function (_, value) changeValue(editor, value) end)
 
     editor.list:onChange(function(list)
         local index = list:getSelectedIndex()
@@ -764,6 +773,7 @@ function TableEditor.setup(self, templateData, manager)
     end)
 
     self.onPageShown = function () editor.list:focus() end
+    self.onPageHidden = function () editor.picker:close() end
 
     render(editor)
     return true
