@@ -189,6 +189,7 @@ In a scrollable form, `Tab` scrolls to the focused input.
 |`list`|A list of items, shown entirely|
 |`confirmFormButton`|A button that submits its form, green by default|
 |`tableEditor`|Browses and edits a Lua table. See [Table editor](#table-editor)|
+|`dataTable`|A searchable and editable table of records. See [Data table](#data-table)|
 
 `input` accepts the following fields:
 
@@ -301,7 +302,7 @@ These are ready-made functions usable in a template.
 |`{"redirect", "pageName"}`|Shows the page with the mentioned name|
 |`"exit"`|Stops the Basalt event loop|
 |`"formConfirm"`|Default `confirmFunction` of forms. Runs `form:check()`|
-|`{"filter", "listName"}`|Filters a `list` or a `dropdown` with the value of the input|
+|`{"filter", "name"}`|Filters a `list`, a `dropdown` or a `dataTable` with the value of the input|
 |`{"confirm", "message", "functionName", ...}`|Asks the question, then runs the function if the answer is Yes|
 |`{"toast", "message", "level"}`|Shows a notification. `level`: `"success"`, `"error"`, `"warning"`, `"info"` or nothing|
 
@@ -679,6 +680,238 @@ editor:getWorkingCopy()
 
 These methods throw an error on other elements. `open` restarts from the last saved data, it does not call the `data` function again.
 
+## Data table
+
+A `dataTable` element shows a collection of records, one per line, and lets the user search, edit and remove them.
+
+The table works on a copy. It does not write any file, saving is done by your functions.
+
+`template.htmlua`:
+
+```lua
+{
+    default_page = "mainPage",
+    pages = {
+        {
+            name = "mainPage",
+            type = "page",
+            content = {
+                {type = "label", text = "Filter:", position = {x = 1, y = 1}},
+                {
+                    type = "input",
+                    position = {x = 9, y = 1},
+                    size = {x = 34, y = 1},
+                    onChange = {"filter", "items"},
+                },
+                {
+                    name = "items",
+                    type = "dataTable",
+                    position = {x = 1, y = 3},
+                    size = {x = 51, y = 17},
+                    data = "getItems",
+                    columns = {
+                        {id = true, title = "Item", type = "string", format = "itemName"},
+                        {key = "min", title = "Min", width = 4, type = "integer", min = 0, default = 0, required = true},
+                        {key = "max", title = "Max", width = 4, type = "integer", min = 0, default = 0, required = true},
+                        {key = "enabled", title = "On", width = 3, type = "boolean", default = true},
+                    },
+                    validate = "checkItem",
+                    onRowAdd = "saveItems",
+                    onRowChange = "saveItems",
+                    onRowRemove = "saveItems",
+                },
+            },
+        },
+    },
+}
+```
+
+`main.lua`:
+
+```lua
+local HTMLUA = require("htmlua")
+local manager = HTMLUA.newPageManager("template.htmlua")
+local FILE = "items.cfg"
+
+manager:addFunction("getItems", function()
+    if not fs.exists(FILE) then
+        return {["minecraft:iron_ingot"] = {min = 100, max = 200, enabled = true}}
+    end
+    local file = fs.open(FILE, "r")
+    local items = textutils.unserialize(file.readAll())
+    file.close()
+    if type(items) ~= "table" then error(FILE .. " is unreadable, fix or delete it", 0) end
+    return items
+end)
+
+:addFunction("itemName", function(_,_, value)
+    local name = value:gsub("^.-:", ""):gsub("_", " ")
+    return (name:gsub("^%l", string.upper))
+end)
+
+:addFunction("checkItem", function(_, _, id, row)
+    if row.min > row.max then return false, "Min can't be above max" end
+    return true
+end)
+
+:addFunction("saveItems", function(_, _, id, row, newData)
+    local file = fs.open(FILE, "w")
+    if not file then return false, "Cannot write " .. FILE end
+    file.write(textutils.serialize(newData))
+    file.close()
+    return true
+end)
+
+local built, message = manager:build()
+
+if not built then
+    error(message, 0)
+end
+
+manager:run()
+```
+
+### Fields
+
+|Field|Description|
+|---|---|
+|`data`|Required. Name of a function returning the records. Called once by `build`|
+|`columns`|Required. List of [columns](#columns)|
+|`canAdd`|`boolean`, `true` by default. `false` hides the **Add** button|
+|`canRemove`|`boolean`, `true` by default. `false` hides the **X** column|
+|`validate`|[Action](#functions) checking a row before it is added or changed|
+|`onRowAdd`, `onRowChange`, `onRowRemove`|[Actions](#functions) run before the table keeps the change.|
+|`onRowSelect`|[Action](#functions) run when the cursor goes to another row|
+|`highlightedBackground`, `highlightedForeground`|Colors of the cell while its list of choices is open, `"orange"` and `"black"` by default|
+
+Without `size`, the table fill its parent. It needs at least for lines.
+
+### Data
+
+With an `id` column, the data is a map: the key of each record is its id, and the rows are sorted by the shown id
+
+```lua
+{["minecraft:iron_ingot"] = {min = 32, max = 128}}
+```
+
+Without it, the data is a list, shown in its order.
+
+```lua
+{{name = "press", side = "left"}, {name = "furnace", side = "top"}}
+```
+
+### Columns
+
+|Field|Description|
+|---|---|
+|`key`|Field of the record shown by the column. Not used by the `id` column|
+|`id`|`true`: the column shows the key of the map. Only one|
+|`title`|Text of the header|
+|`width`|Width of the column. Only one column can omit it, it takes the remaining room|
+|`type`|`"string"`, `"integer"`, `"number"` or `"boolean"`. Without `type` or `choices`, the column is read-only|
+|`choices`|List of the allowed values, or the name of a function returning it|
+|`required`|The value can't be empty|
+|`min`, `max`|Bounds of a number|
+|`minLength`, `maxLength`, `pattern`|Checks of a string. `pattern` is a Lua pattern|
+|`default`|Value in a new row|
+|`format`|Name of a function returning the text to show|
+|`filter`|`false`: The filter ignores this column|
+
+A `format` function receives `manager`, `element`, the value, the `id` and a copy of the row, and returns the text. It only changes the display: inputs, choices and your functions get the real value.
+
+A `choices` function receives `manager`, `element`, the `id` and a copy of the row. It is called each time the list is opened.
+
+> In a new row, `id` is `nil` until the user types it.
+
+An `id` without `type` nor `choices` can't be filled by the user.
+
+### Row actions
+
+|Field|Arguments after `manager`, `element`|
+|---|---|
+|`validate`|`id`, `row`|
+|`onRowAdd`|`id`, `row`, `newData`|
+|`onRowChange`|`id`, `row`, `newData`, `key`, `oldValue`|
+|`onRowRemove`|`id`, `row`, `newData`|
+|`onRowSelect`|`id`, `row`|
+
+
+
+`newData` is a copy of the data with the change applied: this is what will be saved.
+
+`validate`, `onRowAdd`, `onRowChange`, `onRowRemove` must return `true` to accept, or `false, message` to refuse. A refused change is not kept, and the message is shown under the table.
+
+> A function that returns nothing refuses the change.
+
+A new row is added once its `id` and `required` values are filled. It is discarded if the cursor leaves it before.
+
+### Controls
+
+|Key|Effect|
+|---|---|
+|Arrows, Page up, Page down, Home, End|Move the cursor|
+|Enter|Edit the cell, switch a boolean, open the choices, or delete the row on the **X** column|
+|Space|Same as Enter, except on a cell that is typed|
+|Tab|While typing, apply and edit the next typed cell of the row|
+|Insert|Add a row|
+|Delete|Delete the row (press twice)|
+|Backspace|Close the list of choices|
+
+With the mouse, a click on cell does the same as Enter. **X** and Delete ask for a second time within 3 seconds.
+
+### Filter
+
+The table has no filter on its own: declare an `input` with `onChange = {"filter", "tableName"}`, or call `element:setFilter(text)`.
+
+A row is shown if every typed word is found in one of its columns, ignoring case. The search uses both the value and the text given by `format`.
+
+### Lua API
+
+```lua
+local items = manager:find("items")
+items:addRow({min = 1, max = 100}, "minecraft:coal")
+items:removeRow("minecraft:coal")
+items:setData({})
+local data = items:getData()
+```
+
+|Method|Description|
+|---|---|
+|`element:setData(data)`|Replaces every records. Returns `true`, or `nil, message`|
+|`element:getData()`|Returns a copy of the records|
+|`element:addRow(row, id)`|Add a row. Missing values take their `default`. `id` is the key of a map or a position in a list (the end if omitted). Returns `true, id` or `nil, message`|
+|`element:removeRow(id)`|Removes a row. Returns `true` or `nil, message`|
+|`element:setFilter(text)`|Filters the rows|
+
+These methods do not run `validate` nor the row actions: you must save the result of getData() yourself.
+
+## Choice list
+
+The list of choices of the `dataTable` is a Basalt element that you can use in your own interfaces. It is a dropdown that opens above its cell when there is not enough room below.
+
+```lua
+local ChoiceList = require("htmlua_files.choiceList")
+ChoiceList.register(frame) -- add frame:addChoiceList to every Basalt container
+
+local cell = frame:addLabel({x = 2, y = 2, width = 10, height = 1, text = "top", background = colors.gray})
+local picker = frame:addChoiceList()
+
+picker:onPick(function(_, value) cell:setText(value) end)
+cell:onClick(function() picker:openFor(cell, {"top", "bottom", "front", "back", "left", "right"}, cell:getText()) end)
+```
+
+|Member|Description|
+|---|---|
+|`picker:openFor(cell, values, current)`|Opens next to `cell`, an element of the same container with a text. `current` is selected|
+|`picker:close()`|Closes without picking|
+|`picker:isOpen()`|Returns `true` while open|
+|`picker:onPick(function(picker, value))`|Called when a value is chosen|
+|`picker:onCancel(function(picker, byBlur))`|Called when the list is left with Backspace (`byBlur` is `false`) or by clicking somewhere else (`true`)|
+|`maxRows`|Highest number of lines, 6 by default|
+|`highlightedBackground`, `highlightedForeground`|Colors of the cell while the list is open|
+
+> `register` relies on Basalt's internals, a new version of Basalt could break it.
+
 ## API
 
 ### HTMLUA
@@ -704,7 +937,7 @@ or if Basalt cannot be found.
 |`manager:refresh()`|Updates the display of the current page. Only after `build`|
 |`manager:find(name)`|Returns the first element found with this name in any page, or `nil`. Names are only unique in a page: with the same name on two pages, any of them can be returned. Only after `build`|
 |`manager:confirm(message, onYes, onNo)`|Asks a Yes / No question above the page. `onNo` is optional. Enter answer Yes, Backspace answer No. Only after `build`|
-|`manager:toast(key)`|Shows a notification for `duration` seconds, 3 by default. Only after `build`|
+|`manager:toast(message, level, duration)`|Shows a notification for `duration` seconds, 3 by default. Only after `build`|
 
 Calling a method at the wrong time throws an error.
 
@@ -730,8 +963,9 @@ After `build`, you can also read:
 |`element:isShown()`|Returns `true` if the element and all its parents are visible|
 |`element:setEnabled(enabled)`|Enables or disables a button or an input. Throws an error on the other elements. See [Disabling](#disabling)|
 |`element:isEnabled()`|Returns `false` if the element is disabled|
-|`element:setData(data, defaults, schema)`,`element:open()` , `element:isDirty`, `element:getWorkingCopy()`|For a `tableEditor`. See [Lua API](#lua-api)|
-|`element:setFilter(text)`|Only shows the items of a `list` or a `dropdown` containing `text`, ignoring case. The selected item stays shown. `""` or `nil` shows everything. Does not run `onChange`|
+|`element:setData(data, defaults, schema)`,`element:open()` , `element:isDirty()`, `element:getWorkingCopy()`|For a `tableEditor`. See [Lua API](#lua-api)|
+|`element:setData(data)`,`element:getData()` , `element:addRow(row, id)`, `element:removeRow(id)`|For a `dataTable`. See [Lua API](#lua-api-1)|
+|`element:setFilter(text)`|Only shows the items of a `list` or a `dropdown` containing `text`, ignoring case. The selected item stays shown. `""` or `nil` shows everything. On a `dataTable`, filters its rows. Does not run `onChange`|
 
 Forms also have these methods:
 
