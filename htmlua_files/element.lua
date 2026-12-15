@@ -39,6 +39,10 @@ local PARAGRAPH_FIELDS = {
     "margin",
 }
 
+local PROGRESS_FIELDS = {
+    "value", "max", "state", "barColor", "direction", "showPercentage",
+}
+
 -- getter and setter for text inputs
 local TEXT_VALUE = {
     get = function(element) return element.basaltElement:getText() end,
@@ -235,6 +239,68 @@ local function resolveColor(name, field)
     return color
 end
 
+local DIRECTIONS = {right = true, left = true, up = true, down = true}
+
+--- Set the value of a progress bar, kept between 0 and its max
+--- @param self Element a progress bar
+--- @param value number
+local function setProgress(self, value)
+    value = math.min(self.progressMax, math.max(0, value))
+    self.progressValue = value
+    self.basaltElement.progress = value * 100 / self.progressMax
+end
+
+-- getter and setter for progress bars
+local PROGRESS_VALUE = {
+    get = function(element) return element.progressValue end,
+    set = function(element, value)
+        if value == nil then value = 0 end
+        if type(value) ~= "number" then
+            error("a progress bar value must be a number", 3)
+        end
+        setProgress(element, value)
+    end
+}
+
+local function setupProgress(self, data, manager)
+    local max = data.max == nil and 100 or data.max
+    if type(max) ~= "number" or max <= 0 then
+        return nil, "max: positive number expected"
+    end
+    if data.value ~= nil and type(data.value) ~= "number" then
+        return nil, "value: number expected"
+    end
+    if data.state ~= nil then
+        if type(data.state) ~= "string" or data.state == "" then
+            return nil, "state: non-empty string expected"
+        end
+        if data.value ~= nil then return nil, "value: can't be used with state" end
+    end
+    if data.direction ~= nil and not DIRECTIONS[data.direction] then
+        return nil, "direction: 'right', 'left', 'up' or 'down' expected"
+    end
+    if data.showPercentage ~= nil and type(data.showPercentage) ~= "boolean" then
+        return nil, "showPercentage: boolean expected"
+    end
+    local barColor, colorError = resolveColor(data.barColor, "barColor")
+    if colorError then return nil, colorError end
+    local bar = self.basaltElement
+    bar.barColor = barColor or bar.barColor
+    bar.direction = data.direction or bar.direction
+    bar.showPercentage = data.showPercentage == true
+    self.progressMax = max
+
+    if data.state then
+        self.manager = manager
+        self.stateKey = data.state
+        manager:_watchState(data.state, self)
+        self:refresh()
+    else
+        setProgress(self, data.value or 0)
+    end
+    return true
+end
+
 local ITEM_COLORS = {
     foreground = "fg",
     background = "bg",
@@ -334,7 +400,8 @@ Element.TYPES = {
     list              = {add = "addList", fields = CHOICE_FIELDS, events = {"onChange", "onSelect"}, value = CHOICE_VALUE, setup = setupChoice, formRole = "input", canDisable = true},
     paragraph         = {add = "addLabel", fields = PARAGRAPH_FIELDS, stateText = true, wrap = true},
     tableEditor       = {add = "addFrame", fields = TableEditor.FIELDS, fill = true, setup = TableEditor.setup},
-    dataTable         = {add = "addFrame", fields = DataTable.FIELDS, fill = true, setup = DataTable.setup}
+    dataTable         = {add = "addFrame", fields = DataTable.FIELDS, fill = true, setup = DataTable.setup},
+    progressBar       = {add = "addProgressBar", fields = PROGRESS_FIELDS, value = PROGRESS_VALUE, setup = setupProgress},
 }
 
 --- Describe a element for error messages
@@ -432,6 +499,10 @@ local function buildProperties(parent, data, typeData)
 
     if data.text ~= nil and typeData.add == "addList" then
         return nil, "text: not used by a list"
+    end
+
+    if data.text ~= nil and typeData.add == "addProgressBar" then
+        return nil, "text: not used by a progress bar"
     end
 
     local properties = {name = data.name, text = text}
@@ -868,6 +939,10 @@ end
 
 --- Update the display of the element.
 function Element:refresh()
+    if self.stateKey then
+        setProgress(self, tonumber(self.manager:getState(self.stateKey)) or 0)
+        return
+    end
     if not self.textKeys then return end
 
     local values = {}

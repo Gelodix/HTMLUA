@@ -187,6 +187,7 @@ In a scrollable form, `Tab` scrolls to the focused input.
 |`checkbox`|A box that can be checked|
 |`dropdown`|A closed list that can be opened to choose an item|
 |`list`|A list of items, shown entirely|
+|`progressBar`|A bar filled in proportion to a value. See [Progress Bar](#progress-bar)|
 |`confirmFormButton`|A button that submits its form, green by default|
 |`tableEditor`|Browses and edits a Lua table. See [Table editor](#table-editor)|
 |`dataTable`|A searchable and editable table of records. See [Data table](#data-table)|
@@ -255,6 +256,36 @@ A `paragraph` can display [state values](#state) and its height follows the new 
 > The width is computed when the pages are built. It does not follow a later resize of the parent.
 >
 > A text longer than the page runs below the bottom. Set `size.y to cut it or make the page [scrollable](#scrolling)
+
+#### Progress bar
+
+`progressBar` shows how full something is.
+
+```lua
+{type = "progressBar", name = "progress", position = {x = 2, y = 3}, size = {x = 30, y = 1}, state = "progress", max = 100, barColor = "orange", showPercentage = true}
+```
+|Field|Description|
+|---|---|
+|`value`|Value at the start, `0` by default|
+|`max`|Value that fills the bar, `100` by default. It must be above 0|
+|`state`|Key of a [state](#state) value: the bar follows it. Can't be used with `value`|
+|`barColor`|Color name of the filled part, `lime` by default|
+|`direction`|`"right"` (default), `"left"`, `"up"` or `"down"`: the side which towards the bar fills|
+|`showPercentage`|`boolean`, shows the percentage in the middle of the bar|
+
+`foreground`, `background`, `position`, `size` and `onClick` work like on any other elements. `background` is used for the empty part, gray by default. A `progressBar` has no `text`, and the template is rejected if it has one.
+
+With `state`, the bar is update each time `setState` update the key. A missing value or one that is not a number empties the bar. The bar follow the [refresh delay](#refresh-delay) like the state texts.
+
+Without `state`, change the bar from lua:
+
+```lua
+local bar = manager:find("progress")
+bar:setValue(50)
+bar:getValue()
+```
+
+> The percentage is the part of `max` that is filled, not the value.
 
 #### Disabling
 
