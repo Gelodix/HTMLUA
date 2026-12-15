@@ -133,6 +133,7 @@ function PageManager.new(basalt, template, functions)
     self.stateUsers = {}
     self.refreshDelay = 0
     self.pendingRefresh = {}
+    self.cooling = false
     self.basalt = basalt
     self.basaltMainFrame = basalt.getMainFrame()
     self.template = template
@@ -218,34 +219,49 @@ end
 --- @param key string Key of the value in the state table
 --- @param value any New value, nil removes the variable
 --- @return PageManager self The manager to chain calls
-function PageManager:setState(key, value)
+function PageManager:setState(key, value, immediate)
     if type(key) ~= "string" or key == "" then
         error("PageManager:setState: key must be a non-empty string", 2)
     end
+    if immediate ~= nil and type(immediate) ~= "boolean" then
+        error("PageManager:setState: immediate must be a boolean", 2)
+    end
+
     self.state[key] = value
 
     if not self.built then return self end
 
-    if self.refreshDelay == 0 then
+    if immediate or self.refreshDelay == 0 then
         for _, element in ipairs(self.stateUsers[key] or {}) do
+            self.pendingRefresh[element] = nil
             if element:isShown() then element:refresh() end
         end
         return self
     end
 
-    local waiting = next(self.pendingRefresh) ~= nil
+    local refreshed = false
     for _, element in ipairs(self.stateUsers[key] or {}) do
-        self.pendingRefresh[element] = true
-    end
-
-    if not waiting and next(self.pendingRefresh) ~= nil then
+        if self.cooling then
+            self.pendingRefresh[element] = true
+        elseif element:isShown() then
+            element:refresh()
+            refreshed = true
+        end
+    end 
+    if refreshed then
+        self.cooling = true
         self.basalt.schedule(function()
-            sleep(self.refreshDelay)
-            local elements = self.pendingRefresh
-            self.pendingRefresh = {}
-            for element in pairs(elements) do
-                if element:isShown() then element:refresh() end
-            end
+            local again
+            repeat
+                sleep(self.refreshDelay)
+                local elements = self.pendingRefresh
+                self.pendingRefresh = {}
+                again = next(elements) ~= nil
+                for element in pairs(elements) do
+                    if element:isShown() then element:refresh() end
+                end
+            until not again
+            self.cooling = false
         end)
     end
     return self

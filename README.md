@@ -389,7 +389,11 @@ Each `%s` or `%d` gets replaced by the value of the matching key. `%d` rounds a 
 
 By default, `setState` redraws the texts at once. If a state changes very often (see [Background tasks](#background-tasks)), delay the redrawing with `manager:setRefreshDelay(1)`.
 
-THe value of `getState` changes at once, but the tests only follow after the delay. Every change made during the delay is displayed together, and an element that uses several changed keys is redrawn only once. `manager:setRefreshDelay(0)` goes back to the default behavior. The delay applies to all the state texts of the manager.
+The value of `getState` changes at once. With a delay, the texts are update a tmost once per delay, the first change is drawn immediately, the following one are grouped and drawn at the end of the delay. Every change made during the delay is displayed together, and an element that uses several changed keys is redrawn only once. `manager:setRefreshDelay(0)` goes back to the default behavior. The delay applies to all the state texts of the manager.
+
+Some changes must stay reactive. Give `true` as third argument of `setState` to redraw at one, ignoring the delay.
+
+The other changes keep following the delay. Without a delay, the third argument has no effect.
 
 ## Background tasks
 
@@ -1001,12 +1005,15 @@ or if Basalt cannot be found.
 |`manager:build()`|Builds the pages. Returns `true`, or `false, message` if the pages could not be built.|
 |`manager:showPage(name)`|Shows a page and hides the others. Returns `true` or `false, message` if the page does not exist. Only after `build`|
 |`manager:run()`|Starts the Basalt event loop. Only after `build`|
-|`manager:setState(key, value)`|Changes a [state](#state) value and updates the elements that display it. `nil` removes the value. Returns the manager|
+|`manager:setState(key, value, immediate)`|Changes a [state](#state) value and updates the elements that display it. `nil` removes the value. `immediate = true` redraws at once, ignoring the [refresh delay](#refresh-delay). Returns the manager|
 |`manager:getState(key)`|Returns a state value|
 |`manager:refresh()`|Updates the display of the current page. Only after `build`|
 |`manager:find(name)`|Returns the first element found with this name in any page, or `nil`. Names are only unique in a page: with the same name on two pages, any of them can be returned. Only after `build`|
 |`manager:confirm(message, onYes, onNo)`|Asks a Yes / No question above the page. `onNo` is optional. Enter answer Yes, Backspace answer No. Only after `build`|
 |`manager:toast(message, level, duration)`|Shows a notification for `duration` seconds, 3 by default. Only after `build`|
+|`manager:setRefreshDelay(seconds)`|Limits the redrawing of the [state](#refresh-delay) texts to once per `seconds`. `0` (default) redraws at once. Returns the manager|
+|`manager:every(seconds, functionName, stopOnError)`|Calls a function every `seconds`. Returns a task with `task:stop()`. See [Background tasks](#background-tasks). Only after `build`|
+|`manager:onEvent(eventName, functionName, stopOnError)`|Calls a function each time a CC event is received. Returns a task with `task:stop()`. Only after `build`|
 
 Calling a method at the wrong time throws an error.
 
