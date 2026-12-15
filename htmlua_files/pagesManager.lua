@@ -15,6 +15,8 @@ local Element = require(modulePrefix .. "element")
 --- @field built boolean true once the pages are builded
 --- @field state table<string, any> State usable in any function
 --- @field stateUsers table<string, table> Table of state's keys and elements using them
+--- @field refreshDelay number Delay in seconds to refresh the UI, 0 will refresh it directly when a state variable get changed
+--- @field pendingRefresh table
 local PageManager = {}
 PageManager.__index = PageManager
 
@@ -59,7 +61,7 @@ local BUILTIN_FUNCTIONS = {
     --- Use in template : {"confirm", "message", "functionName", args...}
     confirm = function (manager, element, message, actionName, ...)
         local task = manager.functions[actionName]
-        if not task then error("confirm: unknwon function '" .. tostring(actionName) .. "'", 0) end
+        if not task then error("confirm: unknown function '" .. tostring(actionName) .. "'", 0) end
         
         local arguments = table.pack(...)
         manager:confirm(message, function ()
@@ -129,6 +131,8 @@ function PageManager.new(basalt, template, functions)
 
     self.state = {}
     self.stateUsers = {}
+    self.refreshDelay = 0
+    self.pendingRefresh = {}
     self.basalt = basalt
     self.basaltMainFrame = basalt.getMainFrame()
     self.template = template
@@ -219,10 +223,30 @@ function PageManager:setState(key, value)
         error("PageManager:setState: key must be a non-empty string", 2)
     end
     self.state[key] = value
-    if self.built then
+
+    if not self.built then return self end
+
+    if self.refreshDelay == 0 then
         for _, element in ipairs(self.stateUsers[key] or {}) do
             if element:isShown() then element:refresh() end
         end
+        return self
+    end
+
+    local waiting = next(self.pendingRefresh) ~= nil
+    for _, element in ipairs(self.stateUsers[key] or {}) do
+        self.pendingRefresh[element] = true
+    end
+
+    if not waiting and next(self.pendingRefresh) ~= nil then
+        self.basalt.schedule(function()
+            sleep(self.refreshDelay)
+            local elements = self.pendingRefresh
+            self.pendingRefresh = {}
+            for element in pairs(elements) do
+                if element:isShown() then element:refresh() end
+            end
+        end)
     end
     return self
 end
@@ -295,6 +319,93 @@ function PageManager:toast(message, level, duration)
     if not self.built then error("PageManager:toast: the pages aren't built yet", 2) end
     if not self.toastElement then self.toastElement = self.root:addToast() end
     self.toastElement:show(tostring(message), level, duration)
+end
+
+--- Call a registered function. An error shows a toast instead of stopping Basalt.
+--- @param manager PageManager
+--- @param name string Name of the function
+--- @return boolean ok false if the function raised an error
+local function protectedCall(manager, name, ...)
+    local ok, message = pcall(manager.functions[name], manager, nil, ...)
+    if not ok then manager:toast(name .. ": " .. tostring(message), "error", 5) end
+    return ok
+end
+
+--- Check what every() and onEvent() have in common
+--- @param manager PageManager
+--- @param caller string Name of the method, for messages
+--- @param name any Name of the function to call
+--- @param stopOnError any Must be a boolean or nil
+local function checkTast(manager, caller, name, stopOnError)
+    if not manager.built then
+        error(("PageManager:%s: the pages aren't built yet"):format(caller), 3)
+    end
+    if type(name) ~= "string" or not manager.functions[name] then
+        error(("PageManager:%s: unknown function '%s'"):format(caller, tostring(name)), 3)
+    end
+    if stopOnError ~= nil and type(stopOnError) ~= "boolean" then
+        error(("PageManager:%s: stopOnError must be a boolean"):format(caller), 3)
+    end
+end
+
+--- Stop a background task. Ends at its next wake up.
+local function stopTask(task)
+    task.stopped = true
+end
+
+--- Call a function every few seconds, in the Basalt event loop
+--- The first call comes after the delay. An error is shown in a toast, the task keeps running.
+--- The function is called with (manager, nil)
+--- @param seconds number Delay between two calls
+--- @param functionName string Name of a function given to addFunction
+--- @param stopOnError boolean|nil true: an error ends the task. Keeps running by default
+--- @return table task Use task:stop() to end it
+function PageManager:every(seconds, functionName, stopOnError)
+    if type(seconds) ~= "number" or seconds <= 0 then
+        error("PageManager:every: seconds must be a positive number", 2)
+    end
+    checkTast(self, "every", functionName, stopOnError)
+
+    local task = {stop = stopTask}
+    self.basalt.schedule(function()
+        while true do
+            sleep(seconds)
+            if task.stopped then return end
+            if not protectedCall(self, functionName) and stopOnError then return end
+        end
+    end)
+    return task
+end
+
+--- Call a function each time a CC event is received
+--- THe function is called with (manager, nil, ... event arguments)
+--- @param eventName string Name of the event
+--- @param functionName string Name of a function given to AddFunction
+--- @param stopOnError boolean|nil true: an error ends the task. Keeps running by default
+--- @return table task Use task:stop() to end it
+function PageManager:onEvent(eventName, functionName, stopOnError)
+    if type(eventName) ~= "string" or eventName == "" then
+        error("PageManager:onEvent: the event name must be a non-empty string", 2)
+    end
+    checkTast(self, "onEvent", functionName, stopOnError)
+
+    local task = {stop = stopTask}
+    self.basalt.schedule(function()
+        while true do
+            local event = table.pack(os.pullEvent(eventName))
+            if task.stopped then return end
+            if not protectedCall(self, functionName, table.unpack(event, 2, event.n)) and stopOnError then return end
+        end
+    end)
+    return task
+end
+
+function PageManager:setRefreshDelay(seconds)
+    if type(seconds) ~= "number" or seconds < 0 then
+        error("PageManager:setRefreshDelay: seconds must be a positive number or 0", 2)
+    end
+    self.refreshDelay = seconds
+    return self
 end
 
 --- Register an element that displays a state key

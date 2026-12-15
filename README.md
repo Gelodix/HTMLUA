@@ -354,6 +354,44 @@ Each `%s` or `%d` gets replaced by the value of the matching key. `%d` rounds a 
 >
 > `element:setText` on a state text is overwritten by the next refresh.
 
+### Refresh delay
+
+By default, `setState` redraws the texts at once. If a state changes very often (see [Background tasks](#background-tasks)), delay the redrawing with `manager:setRefreshDelay(1)`.
+
+THe value of `getState` changes at once, but the tests only follow after the delay. Every change made during the delay is displayed together, and an element that uses several changed keys is redrawn only once. `manager:setRefreshDelay(0)` goes back to the default behavior. The delay applies to all the state texts of the manager.
+
+## Background tasks
+
+`manager:every` and `manager:onEvent` run a function without  waiting for a click. They can be used once the pages are built, and run in the Basalt loop: the program must run `manager:run()` for them to work.
+
+```lua
+manager:addFunction("tick", function(manager)
+    manager:setState("seconds", (manager:getState("seconds") or 0) + 1)
+end)
+:addFunction("onRedstone", function(manager)
+    manager:toast("Redstone signal updated")
+end)
+
+local built, message = manager:build()
+if not built then error(message, 0) end
+
+manager:every(1, "tick")
+manager:onEvent("redstone", "onRedstone")
+manager:run()
+```
+
+The function are the ones given to `addFunction`, like for the actions of a template.
+They receive the manager, then `nil` (there is no element), then the arguments of the event for `onEvent`.
+
+|Method|Description|
+|---|---|
+|`manager:every(seconds, functioName, stopOnError)`|Calls the function every `seconds`. The first call comes after the first delay|
+|`manager:onEvent(eventName, functioName, stopOnError)`|Calls the function each time the event is received, for exemple `"redstone"` or `"rednet_message"`|
+
+Both return a task. `task.stop()` ends it: the task stops at its next wake up, which is the next delay for `every` and the next event for `onEvent`.
+
+If the function throwns an error, a red toast shows `name: message` and the task keeps running. With `stopOnError` = true, the toast is shown and the task ends. Any value other than a boolean or `nil` throws an error.
+
 ## Forms
 
 A form collects values from its `inputs` elements, checks them, and then runs an action.
