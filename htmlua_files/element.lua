@@ -1,6 +1,7 @@
 local modulePrefix = (...):match("^(.-)[^%./]+$") or ""
 local TableEditor = require(modulePrefix .. "tableEditor")
 local DataTable = require(modulePrefix .. "dataTable")
+local Style = require(modulePrefix .. "style")
 
 --- @class Element
 --- @field name string Name of the element
@@ -11,7 +12,7 @@ Element.__index = Element
 
 -- Template's fields accepted by every type
 local COMMON_FIELDS = {
-    "name", "type", "text", "position", "size", "foreground", "background", "onClick",
+    "name", "type", "text", "position", "size", "foreground", "background", "onClick", "class",
 }
 
 -- Extra fields accepted by the inputs
@@ -484,8 +485,12 @@ end
 --- @param typeData table TYPES entries corresponding to data.type
 --- @return table|nil properties Basalt properties
 --- @return string|nil message Message if a field is invalid
-local function buildProperties(parent, data, typeData)
+local function buildProperties(parent, data, typeData, manager)
     local default = typeData.defaults or {}
+    local style = manager and manager.template and manager.template.style
+
+    local classOk, classError = Style.checkClass(style, data.class)
+    if not classOk then return nil, classError end
 
     local text = data.text
 
@@ -545,11 +550,11 @@ local function buildProperties(parent, data, typeData)
     local colorError
 
     properties.foreground, colorError =
-        resolveColor(data.foreground or default.foreground, "foreground")
+        resolveColor(data.foreground or Style.get(style, data, "foreground") or default.foreground, "foreground")
     if colorError then return nil, colorError end
 
     properties.background, colorError =
-        resolveColor(data.background or default.background, "background")
+        resolveColor(data.background or Style.get(style, data, "background") or default.background, "background")
     if colorError then return nil, colorError end
 
     if typeData.add == "addInput" then
@@ -721,7 +726,7 @@ function Element:_init(typeData, parent, data, manager, form)
     local fieldsOk, fieldsError = checkFields(data, typeData)
     if not fieldsOk then return nil, fieldsError end
 
-    local properties, propertiesError = buildProperties(parent, data, typeData)
+    local properties, propertiesError = buildProperties(parent, data, typeData, manager)
     if not properties then return nil, propertiesError end
 
     self.name = data.name

@@ -118,6 +118,7 @@ A template file only contains the table without `return` at the end. The file is
 |---|---|
 |`default_page`|Name of the page to show after `build`|
 |`pages`|List of pages|
+|`style`|Optional. Colors shared by types and classes of elements. See [Style](#style)|
 
 Each page must have a unique `name` and should have the type `page`.
 
@@ -134,9 +135,63 @@ Every element and container accepts the following fields. Only `type` is always 
 |`size`|`{x = width, y = height}`|
 |`foreground`|Text color: a `colors` API name like `"red"`|
 |`background`|Background color: a `colors` API name like `"black"`|
+|`class`|Name of a class of the [style](#style) section|
 |`onClick`|[Action](#functions) run on click|
 
 To catch spelling mistakes, an unknown field will make `build` fail.
+
+### Style
+
+The `style` field of the template allow to define colors of elements only once and centralize every color definition in a single field of the template:
+
+```lua
+{
+    default_page = "home",
+    style = {
+        types = {
+            button = {foreground = "white", background = "gray"},
+        },
+        classes = {
+            danger = {foreground = "white", background = "red"},
+            safe = {foreground = "white", background = "lime"},
+        },
+    },
+    pages = {
+        {
+            name = "home",
+            type = "page",
+            content = {
+                {type = "button", text = "open", onClick = {"redirect", "other"}},
+                {type = "button", text = "delete", class = "danger", onClick = "delete"},
+            },
+        },
+    },
+}
+```
+
+|Field|Description|
+|---|---|
+|`types`|Define the colors of element or container by their type|
+|`classes`|Define the colors of element or container by their class field|
+
+For each color, the first value found is used:
+
+1. the field written in the element field;
+2. the rule of its `class`;
+3. the rule of its `type`;
+4. the default color of its type.
+
+Each field is looked up on its own, a class with only `background` leaves the `foreground` to the type.
+
+An element can only have one class. A class can be used on any type of element or container.
+A template without `style` work as before.
+
+`build` fails and names the faulty rule if:
+
+- `style` is not a table, or contains something else than `types` and `classes`;
+- `types` names an unknown type;
+- a rule is not a table, has another field than `foreground` or `background`, or an unknown color;
+- an element has a `class` that is not in `classes`, even if the template has no `style`.
 
 ### Containers
 

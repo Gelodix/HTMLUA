@@ -1,6 +1,7 @@
 local modulePrefix = (...):match("^(.-)[^%./]+$") or ""
 local Container = require(modulePrefix .. "container")
 local Element = require(modulePrefix .. "element")
+local Style = require(modulePrefix .. "style")
 
 
 --- @class PageManager
@@ -84,6 +85,12 @@ local function buildPages(root, manager)
     if type(template.pages) ~= "table" then
         return nil, "pages: table expected, got " .. type(template.pages)
     end
+
+    local function isType(name)
+        return Element.TYPES[name] ~= nil or Container.TYPES[name] ~= nil
+    end
+    local styleOk, styleError = Style.check(template.style, isType)
+    if not styleOk then return nil, styleError end
 
     local pages = {}
     for index, pageData in ipairs(template.pages) do
