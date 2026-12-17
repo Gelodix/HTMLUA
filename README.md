@@ -292,11 +292,18 @@ On an empty field, they start from 0.
 |`onSelect`|Action to run when the user clicks an item or presses Enter|
 |`inForm`|Like `input`|
 |`required`|Like `input`|
+|`rowColors`|List of background colors given to the lines in turn, like `{"black", "gray}`|
 
 A `dropdown` shows its `text` while nothing is selected. It only accepts `size.x`: its height follows its items.
 A `list` does not accept `text`.
 
 An item can also have `foreground`, `background`, `selectedForeground` and `selectedBackground` (color names) to color its line.
+
+`rowColors` alternates the backgrounds of the lines, to make a long list easier to read:
+
+```lua
+{type = "list", name = "machines", size = {x = 20, y = 8}, rowColors = {"black", "gray"}, items = {"Press", "Furnace", "Mixer"}}
+```
 
 `paragraph` accepts the following fields:
 
@@ -911,6 +918,9 @@ manager:run()
 |`onRowAdd`, `onRowChange`, `onRowRemove`|[Actions](#functions) run before the table keeps the change.|
 |`onRowSelect`|[Action](#functions) run when the cursor goes to another row|
 |`highlightedBackground`, `highlightedForeground`|Colors of the cell while its list of choices is open, `"orange"` and `"black"` by default|
+|`rowColors`|List of background colors given to the lines in turn, like `{"black", "gray}`; They follow the rows on screen, filtered or not|
+
+> The table's header is gray: with `gray` in `rowColors`, the first row on screen can blend into it.
 
 Without `size`, the table fill its parent. It needs at least for lines.
 

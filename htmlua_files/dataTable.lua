@@ -2,12 +2,13 @@ local modulePrefix = (...):match("^(.-)[^%./]+$") or ""
 local Model = require(modulePrefix .. "dataTableModel")
 local TableModel = require(modulePrefix .. "tableModel")
 local ChoiceList = require(modulePrefix .. "choiceList")
+local Style = require(modulePrefix .. "style")
 
 local DataTable = {}
 
 --- Fields of the template used by the table
 DataTable.FIELDS = {"data", "columns", "canAdd", "canRemove", "highlightedBackground", "highlightedForeground",
-    "validate", "onRowAdd", "onRowChange", "onRowRemove", "onRowSelect"}
+    "validate", "onRowAdd", "onRowChange", "onRowRemove", "onRowSelect", "rowColors"}
 
 local MIN_HEIGHT = 4
 local DELETE_DELAY = 3
@@ -150,7 +151,7 @@ local function render(view)
 
     local offset = view.list.offset
     view.list:clearItemSelection(false)
-    view.list:setItems(items)
+    view.list:setItems(Style.stripe(items, view.rowColors))
     view.list:setOffset(offset)
     
 
@@ -807,6 +808,9 @@ function DataTable.setup(self, templateData, manager)
         end
     end
 
+    local rowColors, colorsError = Style.rowColors(templateData.rowColors)
+    if not rowColors then return nil, colorsError end
+
     local data = call(self)
     local valid, dataMessage = checkData(data, idColumn ~= nil)
     if not valid then return nil, dataMessage end
@@ -824,6 +828,7 @@ function DataTable.setup(self, templateData, manager)
         formats = formats,
         computes = computes,
         highlight = highlight,
+        rowColors = rowColors,
         data = TableModel.copy(data),
         idColumn = idColumn,
         cells = cells,

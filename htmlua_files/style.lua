@@ -1,3 +1,5 @@
+
+--- Utility class to manage the style field of the template
 local Style = {}
 
 local FIELDS = {foreground = true, background = true}
@@ -66,6 +68,35 @@ function Style.get(style, data, field)
 
     rules = style.types and style.types[data.type]
     return rules and rules[field]
+end
+
+function Style.rowColors(names)
+    if names == nil then return {} end
+    if type(names) ~= "table" or #names == 0 then
+       return nil, "rowColors: list of colors expected" 
+    end
+
+    local result = {}
+
+    for index, name in ipairs(names) do
+        if type(name) ~= "string" or type(colors[name]) ~= "number" then
+            return nil, ("rowColors: unknown color '%s'"):format(tostring(name))
+        end
+        result[index] = colors[name]
+    end
+    return result
+end
+
+function Style.stripe(items, rowColors)
+    if #rowColors == 0 then return items end
+    local result = {}
+    for index, item in ipairs(items) do
+        local copy = {}
+        for key, value in pairs(item) do copy[key] = value end
+        copy.bg = copy.bg or rowColors[(index - 1) % #rowColors + 1]
+        result[index] = copy
+    end
+    return result
 end
 
 return Style

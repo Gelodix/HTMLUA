@@ -32,7 +32,7 @@ local NUMBER_FIELDS = {
 
 -- Extra fields accepted by the dropdowns and lists
 local CHOICE_FIELDS = {
-    "items", "selected", "onChange", "onSelect", "inForm", "required",
+    "items", "selected", "onChange", "onSelect", "inForm", "required", "rowColors",
 }
 
 -- Extra fields accepted by the paragraphs
@@ -111,7 +111,7 @@ local function showItems(self, value)
 
     local basaltElement = self.basaltElement
     basaltElement:clearItemSelection(false)
-    basaltElement:setItems(shown)
+    basaltElement:setItems(Style.stripe(shown, self.rowColors))
 
     local index = value ~= nil and indexOfValue(basaltElement, value)
     if index then basaltElement:selectItem(index, false) end
@@ -361,8 +361,12 @@ local function setupChoice(self, data)
     local items, errorItems = normalizeItems(data.items)
 
     if not items then return nil, errorItems end
+
+    local rowColors, colorsError = Style.rowColors(data.rowColors)
+    if not rowColors then return nil, colorsError end
+    self.rowColors = rowColors
     
-    self.basaltElement:setItems(items)
+    self.basaltElement:setItems(Style.stripe(items, rowColors))
     self.allItems = items
     self.hasItems = true
 
