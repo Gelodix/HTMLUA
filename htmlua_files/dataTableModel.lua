@@ -5,7 +5,12 @@ local TYPES = {string = true, integer = true, number = true, boolean = true}
 local COLUMN_FIELDS = {
     key = true, id = true, title = true, width = true, type = true, choices = true,
     required = true, min = true, max = true, minLength = true, maxLength = true,
-    pattern = true, default = true, format = true, filter = true,
+    pattern = true, default = true, format = true, filter = true, compute = true,
+}
+
+--- Fields of a stored column, a computed column has none of them
+local STORED_FIELDS = {
+    "id", "key", "choices", "required", "min", "max", "minLength", "maxLength", "pattern", "default"
 }
 
 --- Return the column showing the key of the map
@@ -37,7 +42,13 @@ function DataTableModel.checkColumns(columns)
             end
         end
 
-        if column.id then
+        if column.compute ~= nil then
+            for _, field in ipairs(STORED_FIELDS) do
+                if column[field] ~= nil then
+                    return fail(("a computed column has no '%s'"):format(field))
+                end
+            end
+        elseif column.id then
             ids = ids + 1
             if column.key ~= nil then return fail("an id column has no key") end
             if column.type ~= nil and column.type ~= "string" and column.type ~= "integer" then

@@ -943,6 +943,7 @@ Without it, the data is a list, shown in its order.
 |`minLength`, `maxLength`, `pattern`|Checks of a string. `pattern` is a Lua pattern|
 |`default`|Value in a new row|
 |`format`|Name of a function returning the text to show|
+|`compute`|Name of a function returning the value of a computed column. See below|
 |`filter`|`false`: The filter ignores this column|
 
 A `format` function receives `manager`, `element`, the value, the `id` and a copy of the row, and returns the text. It only changes the display: inputs, choices and your functions get the real value.
@@ -952,6 +953,31 @@ A `choices` function receives `manager`, `element`, the `id` and a copy of the r
 > In a new row, `id` is `nil` until the user types it.
 
 An `id` without `type` nor `choices` can't be filled by the user.
+
+### Computed columns
+
+A column with `compute` shows a value calculated from the row, such as a stock or a state. The value is never stored in the records, so there is nothing to remove before saving the file.
+
+```lua
+{id = true, title = "Item", type = "string"},
+{key = "min", title = "Min", width = 4, type = "integer"},
+{key = "max", title = "Max", width = 4, type = "integer"},
+{title = "Gap", width = 4, compute = "getGap"},
+```
+
+```lua
+manager:addFunction("getGap", function(manager, element, id, row)
+    return (row.max or 0) - (row.min or 0)
+end)
+```
+
+A `compute` function receives `manager`, `element`, the `id` and a copy of the row. It returns the value to show. Then the `format` of the column, if there is one, gives the text, and the filter searches in it.
+
+A computed column is in read-only and only accepts `title`, `width`, `type`, `format`, `filter` and `computer`.
+
+> In a new row, some fields can be missing: the compute function must accept it.
+
+The function is called twice per row each time the table is drawn. The table draws itself again after each change of its rows. If the value comes from somewhere else, call `element:refresh()`.
 
 ### Row actions
 
@@ -1010,8 +1036,13 @@ local data = items:getData()
 |`element:addRow(row, id)`|Add a row. Missing values take their `default`. `id` is the key of a map or a position in a list (the end if omitted). Returns `true, id` or `nil, message`|
 |`element:removeRow(id)`|Removes a row. Returns `true` or `nil, message`|
 |`element:setFilter(text)`|Filters the rows|
+|`element:refresh()`|Draws the rows again, to compute the computed columns again. Keeps the input being edited, the new row, the open choices and the scroll|
 
 These methods do not run `validate` nor the row actions: you must save the result of getData() yourself.
+
+`element:refresh()` is also called when the element is shown and by `manager:refresh()`. To follow a value that changes over time, call it from a [background task](#background-tasks)
+
+`setData` closes the cell being edited. For a table refreshed For a table refreshed every few seconds, use a different element than the editable one, or use `refresh` if only computed values change.
 
 ## Choice list
 
@@ -1097,6 +1128,7 @@ After `build`, you can also read:
 |`element:setData(data, defaults, schema)`,`element:open()` , `element:isDirty()`, `element:getWorkingCopy()`|For a `tableEditor`. See [Lua API](#lua-api)|
 |`element:setData(data)`,`element:getData()` , `element:addRow(row, id)`, `element:removeRow(id)`|For a `dataTable`. See [Lua API](#lua-api-1)|
 |`element:setFilter(text)`|Only shows the items of a `list` or a `dropdown` containing `text`, ignoring case. The selected item stays shown. `""` or `nil` shows everything. On a `dataTable`, filters its rows. Does not run `onChange`|
+|`element:refresh()`|Updates the display of the element: its texts that use the state, the bar of a `progressBar` or the rows of a `dataTable`|
 
 Forms also have these methods:
 

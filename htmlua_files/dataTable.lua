@@ -16,7 +16,7 @@ local DRAFT = {}
 local TYPED = {string = true, integer = true, number = true}
 
 local function isTyped(column)
-    return column ~= nil and TYPED[column.type] == true and column.choices == nil
+    return column ~= nil and column.compute == nil and TYPED[column.type] == true and column.choices == nil
 end
 
 local function indexOf(list, value)
@@ -50,6 +50,12 @@ local function checkData(data, isMap)
 end
 
 local function valueAt(view, id, column)
+    local compute  = view.computes[column]
+    if compute then
+        local row = view.data[id]
+        if id == DRAFT then id, row = view.draft.id, view.draft.row end
+        return compute(view.element, id, TableModel.copy(row))
+    end
     if id == DRAFT then
         if column.id then return view.draft.id end
         return view.draft.row[column.key]
@@ -397,7 +403,7 @@ local function activate(view)
     if view.current == nil then return end
     local column = view.cells[view.column].column
     if not column then return delete(view) end
-
+    if column.compute then return end
 
     if column.choices then
         openChoices(view)
@@ -437,7 +443,7 @@ local function newRow(view, values)
     local row = TableModel.copy(values or {})
     for _, cell in ipairs(view.cells) do
         local column = cell.column
-        if column and not column.id and row[column.key] == nil then
+        if column and not column.id and not column.compute and row[column.key] == nil then
             row[column.key] = TableModel.copy(column.default)
             if row[column.key] == nil and column.type == "boolean" then row[column.key] = false end
         end
@@ -705,6 +711,14 @@ function DataTable.removeRow(self, id)
     return true
 end
 
+function DataTable.refresh(self)
+    local view = self.dataTable
+    local offset = view.list.offset
+    render(view)
+    view.list:setOffset(offset)
+    move(view)
+end
+
 --- Show only the rows matching every word of the text
 --- @param self Element
 --- @param text string|nil
@@ -758,6 +772,17 @@ function DataTable.setup(self, templateData, manager)
         formats[column] = format or nil
     end
 
+    local computes = {}
+    for index, column in ipairs(columns) do
+        if column.compute ~= nil then
+            local compute, computeError = self._resolveAction(column.compute, manager)
+            if not compute then
+                return nil, ("columns: #%d: compute: %s"):format(index, computeError or "function name expected")
+            end
+            computes[column] = compute
+        end
+    end
+
     local providers = {}
     for index, column in ipairs(columns) do
         if type(column.choices) == "string" then
@@ -797,6 +822,7 @@ function DataTable.setup(self, templateData, manager)
         element = self,
         providers = providers,
         formats = formats,
+        computes = computes,
         highlight = highlight,
         data = TableModel.copy(data),
         idColumn = idColumn,

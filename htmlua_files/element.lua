@@ -944,6 +944,7 @@ end
 
 --- Update the display of the element.
 function Element:refresh()
+    if self.dataTable then return DataTable.refresh(self) end
     if self.stateKey then
         setProgress(self, tonumber(self.manager:getState(self.stateKey)) or 0)
         return
