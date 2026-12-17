@@ -8,7 +8,13 @@ local DataTable = {}
 
 --- Fields of the template used by the table
 DataTable.FIELDS = {"data", "columns", "canAdd", "canRemove", "highlightedBackground", "highlightedForeground",
-    "validate", "onRowAdd", "onRowChange", "onRowRemove", "onRowSelect", "rowColors"}
+    "validate", "onRowAdd", "onRowChange", "onRowRemove", "onRowSelect", "rowColors",
+    "headerBackground", "headerForeground", "footerBackground", "footerForeground",
+}
+
+local COLOR_FIELDS = {
+    "highlightedBackground", "highlightedForeground", "headerBackground", "headerForeground", "footerBackground", "footerForeground",
+}
 
 local MIN_HEIGHT = 4
 local DELETE_DELAY = 3
@@ -80,7 +86,7 @@ end
 
 --- show a text on the message line
 local function say(view, text, color)
-    view.message.foreground = color or colors.white
+    view.message.foreground = color or view.footerForeground or colors.white
     view.message:setText(tostring(text or ""):sub(1, view.width))
 end
 
@@ -797,16 +803,21 @@ function DataTable.setup(self, templateData, manager)
         end
     end
 
-    local highlight = {}
-    for _, field in ipairs({"highlightedBackground", "highlightedForeground"}) do
+    local chosen = {}
+    for _, field in ipairs(COLOR_FIELDS) do
         local name = templateData[field]
         if name ~= nil then
             if type(colors[name]) ~= "number" then
                 return nil, ("%s: unknown color '%s'"):format(field, tostring(name))
             end
-            highlight[field] = colors[name]
+            chosen[field] = colors[name]
         end
     end
+
+    local highlight = {
+        highlightedBackground = chosen.highlightedBackground,
+        highlightedForeground = chosen.highlightedForeground,
+    }
 
     local rowColors, colorsError = Style.rowColors(templateData.rowColors)
     if not rowColors then return nil, colorsError end
@@ -829,6 +840,7 @@ function DataTable.setup(self, templateData, manager)
         computes = computes,
         highlight = highlight,
         rowColors = rowColors,
+        footerForeground = chosen.footerForeground,
         data = TableModel.copy(data),
         idColumn = idColumn,
         cells = cells,
@@ -851,11 +863,14 @@ function DataTable.setup(self, templateData, manager)
     for i, cell in ipairs(cells) do
         titles[i] = cell.column and tostring(cell.column.title or cell.column.key or "") or ""
     end
-    frame:addLabel({x = 1, y = 1, width = width, background = colors.gray, text = Model.fit(Model.rowText(cells, titles), width)})
+    view.header = frame:addLabel({x = 1, y = 1, width = width, background = chosen.headerBackground or colors.gray, foreground = chosen.headerForeground, text = Model.fit(Model.rowText(cells, titles), width)})
 
     view.list = frame:addList({x = 1, y = 2, width = width, height = height - 3})
-    view.message = frame:addLabel({x = 1, y = height - 1, width = width, height = 1, text = ""})
-    view.count = frame:addLabel({x = 11, y = height, text = ""})
+    view.message = frame:addLabel({x = 1, y = height - 1, width = width, height = 1, text = "", background = chosen.footerBackground, foreground = chosen.footerForeground})
+    if chosen.footerBackground then
+        frame:addLabel({x = 1, y = height, width = width, height = 1, text = string.rep(" ", width), background = chosen.footerBackground})
+    end
+    view.count = frame:addLabel({x = 11, y = height, text = "", background = chosen.footerBackground, foreground = chosen.footerForeground})
     ChoiceList.register(frame)
     bindWidgets(view, frame)
 

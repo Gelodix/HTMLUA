@@ -292,7 +292,7 @@ On an empty field, they start from 0.
 |`onSelect`|Action to run when the user clicks an item or presses Enter|
 |`inForm`|Like `input`|
 |`required`|Like `input`|
-|`rowColors`|List of background colors given to the lines in turn, like `{"black", "gray}`|
+|`rowColors`|List of background colors given to the lines in turn, like `{"black", "gray"}`|
 
 A `dropdown` shows its `text` while nothing is selected. It only accepts `size.x`: its height follows its items.
 A `list` does not accept `text`.
@@ -918,9 +918,11 @@ manager:run()
 |`onRowAdd`, `onRowChange`, `onRowRemove`|[Actions](#functions) run before the table keeps the change.|
 |`onRowSelect`|[Action](#functions) run when the cursor goes to another row|
 |`highlightedBackground`, `highlightedForeground`|Colors of the cell while its list of choices is open, `"orange"` and `"black"` by default|
-|`rowColors`|List of background colors given to the lines in turn, like `{"black", "gray}`; They follow the rows on screen, filtered or not|
+|`rowColors`|List of background colors given to the lines in turn, like `{"black", "gray"}`; They follow the rows on screen, filtered or not|
+|`headerdBackground`, `headerForeground`|Colors of the header. The background is gray by default|
+|`footerBackground`, `footerForeground`|Colors of the two lines under the rows. The **Add** button and the colored messages keep their colors|
 
-> The table's header is gray: with `gray` in `rowColors`, the first row on screen can blend into it.
+> The default color of the table's header is gray: with `gray` in `rowColors`, the first row on screen can blend into it.
 
 Without `size`, the table fill its parent. It needs at least for lines.
 
