@@ -1054,7 +1054,7 @@ These methods do not run `validate` nor the row actions: you must save the resul
 
 `element:refresh()` is also called when the element is shown and by `manager:refresh()`. To follow a value that changes over time, call it from a [background task](#background-tasks)
 
-`setData` closes the cell being edited. For a table refreshed For a table refreshed every few seconds, use a different element than the editable one, or use `refresh` if only computed values change.
+`setData` closes the cell being edited. For a table refreshed every few seconds, use a different element than the editable one, or use `refresh` if only computed values change.
 
 ## Choice list
 
