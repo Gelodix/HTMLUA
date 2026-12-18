@@ -6,6 +6,7 @@ local COLUMN_FIELDS = {
     key = true, id = true, title = true, width = true, type = true, choices = true,
     required = true, min = true, max = true, minLength = true, maxLength = true,
     pattern = true, default = true, format = true, filter = true, compute = true,
+    sort = true,
 }
 
 --- Fields of a stored column, a computed column has none of them
@@ -171,6 +172,36 @@ function DataTableModel.order(data, isMap, textOf)
         return tostring(a) < tostring(b)
     end)
     return ids
+end
+
+function DataTableModel.sort(ids, keyOf, descending)
+    descending = descending == true
+    local entries = {}
+    for position, id in ipairs(ids) do
+        local key = keyOf(id)
+        if type(key) == "boolean" then
+            key = key and 0 or 1
+        elseif key ~= nil and type(key) ~= "number" then
+            key = tostring(key):lower()
+        end
+        if key == "" then key = nil end
+        entries[position] = {id = id, key = key, position = position}
+    end
+
+    table.sort(entries, function(a,b)
+        local x, y = a.key, b.key
+        if x == y then return a.position < b.position end
+        if x == nil or y == nil then return y == nil end
+
+        local numberX, numberY = type(x) == "number", type(y) == "number"
+        if numberX ~= numberY then return numberX ~= descending end
+        if descending then return x > y end
+        return x < y
+    end)
+
+    local sorted = {}
+    for position, entry in ipairs(entries) do  sorted[position] = entry.id end
+    return sorted
 end
 
 return DataTableModel

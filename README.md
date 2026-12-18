@@ -957,6 +957,7 @@ Without it, the data is a list, shown in its order.
 |`format`|Name of a function returning the text to show|
 |`compute`|Name of a function returning the value of a computed column. See below|
 |`filter`|`false`: The filter ignores this column|
+|`sort`|`false`: a click on the title does not sort.Or the name of a function returning the key to sort by. See [Sort](#sort)|
 
 A `format` function receives `manager`, `element`, the value, the `id` and a copy of the row, and returns the text. It only changes the display: inputs, choices and your functions get the real value.
 
@@ -1025,11 +1026,53 @@ A new row is added once its `id` and `required` values are filled. It is discard
 
 With the mouse, a click on cell does the same as Enter. **X** and Delete ask for a second time within 3 seconds.
 
+A click on a title sorts the table, see [Sort](#sort).
+
 ### Filter
 
 The table has no filter on its own: declare an `input` with `onChange = {"filter", "tableName"}`, or call `element:setFilter(text)`.
 
 A row is shown if every typed word is found in one of its columns, ignoring case. The search uses both the value and the text given by `format`.
+
+### Sort
+
+A click on a title sorts the rows by that column: first ascending, then descending, then a third click reset the sort. An arrow shows the sorted column and the direction. On a narrow column, the arrow replaces the last character of the title.
+
+A click on another title start again from ascending on that column. After each click, the cursor goes back to the first row.
+
+|Column|Order|
+|---|---|
+|Number|By size|
+|Text|Alphabetical, ignoring case. A column with `format` is sorted on the shown text|
+|Boolean|`true` first when ascending|
+|Computed column|By its value, like the others|
+
+Empty values stay at the botom in both directions and rows that are equal keep the order of the data.
+
+The sort only changes the display. The data, `element:getData()` and the arguments of your functions are not changed.
+
+> If the user changes a value of ther sorted column, the row moves to its new place at once, and the cursor follows it.
+
+The same applies to a computed column refreshed by a task.
+
+#### Custom order
+
+Without a `sort` function, the column is sorted as descripted above. With one, it returns the key used to sort, a number, a text or a boolean:
+
+```lua
+{key = "side", title = "Side", width = 6, choices = {"top", "bottom", "left", "right", "front", "back"}, sort = "sideOrder"}
+```
+
+```lua
+local SIDE_ORDER = {top = 1, front = 2, left = 3, right = 4, back = 5, bottom = 6}
+
+manager:addFunction("sideOrder", function(manager, element, value, id, row)
+    return SIDE_ORDER[value]
+end)
+```
+
+A `sort` function receives `manager`, `element`, the value, `id` and a copy of the row. A value without key (`nil`) goes at the end.
+Set `sort = false` on a column that must be not sorted.
 
 ### Lua API
 

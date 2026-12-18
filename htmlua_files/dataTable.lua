@@ -117,11 +117,40 @@ local function place(view)
     move(view)
 end
 
+local function sortKey(view, column, id)
+    local value = valueAt(view, id, column)
+    local sorter = view.sorters[column]
+    if sorter then 
+        local row = view.data[id]
+        return sorter(view.element, value, id, TableModel.copy(row))
+    end
+    if column.type == "boolean" then return value == true end
+    if type(value) == "string" then return textOf(view, column, id, value) end
+    return value
+end
+
+local function headerText(view)
+    local titles = {}
+    for i, cell in ipairs(view.cells) do
+        local column = cell.column
+        local title = column and tostring(column.title or column.key or "") or ""
+        if view.sort and column == view.sort.column then
+            title = title:sub(1, cell.width - 1) .. (view.sort.descending and "\31" or "\30")
+        end
+        titles[i] = title
+    end
+    return Model.fit(Model.rowText(view.cells, titles), view.width)
+end
+
 --- Draw the rows matching the filter
 local function render(view)
     local ids = Model.order(view.data, view.idColumn ~= nil, function (id)
         return textOf(view, view.idColumn, id, id)
     end)
+
+    if view.sort then
+        ids = Model.sort(ids, function(id) return sortKey(view, view.sort.column, id) end, view.sort.descending)
+    end
 
     local function lineText(id)
         local texts = {}
@@ -166,6 +195,8 @@ local function render(view)
     end
     place(view)
 end
+
+
 
 --- Copy the collection, with the records shared
 local function shallow(data)
@@ -443,6 +474,30 @@ local function goTo(view, index, column, keepMessage)
 
     if otherRow and id ~= DRAFT and view.onRowSelect then
         view.onRowSelect(view.element, id, TableModel.copy(view.data[id]))
+    end
+end
+
+local function onHeaderClick(view, x)
+    for _, cell in ipairs(view.cells) do
+        local column = cell.column
+        if column and column.sort ~= false and x >= cell.x and x < cell.x + cell.width then
+            local sort = view.sort
+            if not sort or sort.column ~= column then
+                view.sort = {column = column}
+            elseif not sort.descending then
+                sort.descending = true
+            else
+                view.sort = nil
+            end
+
+            view.pending, view.blurred = nil, nil
+            view.header:setText(headerText(view))
+            render(view)
+
+            if view.draft then say(view, "New row discarded", colors.orange) end
+            view.list:setOffset(0)
+            goTo(view, 1, view.column, true)
+        end
     end
 end
 
@@ -790,6 +845,17 @@ function DataTable.setup(self, templateData, manager)
         end
     end
 
+    local sorters = {}
+    for index, column in ipairs(columns) do
+        if column.sort ~= nil and column.sort ~= false then
+            local sorter, sortError = self._resolveAction(column.sort, manager)
+            if not sorter then
+                return nil, ("columns: #%d: sort: %s"):format(index, sortError or "function name expected")
+            end
+            sorters[column] = sorter
+        end
+    end
+
     local providers = {}
     for index, column in ipairs(columns) do
         if type(column.choices) == "string" then
@@ -838,6 +904,7 @@ function DataTable.setup(self, templateData, manager)
         providers = providers,
         formats = formats,
         computes = computes,
+        sorters = sorters,
         highlight = highlight,
         rowColors = rowColors,
         footerForeground = chosen.footerForeground,
@@ -859,11 +926,13 @@ function DataTable.setup(self, templateData, manager)
         onRowSelect = actions.onRowSelect,
     }
 
-    local titles = {}
-    for i, cell in ipairs(cells) do
-        titles[i] = cell.column and tostring(cell.column.title or cell.column.key or "") or ""
-    end
-    view.header = frame:addLabel({x = 1, y = 1, width = width, background = chosen.headerBackground or colors.gray, foreground = chosen.headerForeground, text = Model.fit(Model.rowText(cells, titles), width)})
+    view.header = frame:addLabel({x = 1, y = 1, width = width, background = chosen.headerBackground or colors.gray, foreground = chosen.headerForeground, text = headerText(view)})
+    view.header:onClick(function(_, _, x)
+        closeChoice(view)
+        commit(view)
+        onHeaderClick(view, x)
+        view.list:focus()
+    end)
 
     view.list = frame:addList({x = 1, y = 2, width = width, height = height - 3})
     view.message = frame:addLabel({x = 1, y = height - 1, width = width, height = 1, text = "", background = chosen.footerBackground, foreground = chosen.footerForeground})
