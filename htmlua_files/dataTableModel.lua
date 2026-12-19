@@ -1,18 +1,25 @@
 local DataTableModel = {}
 
-local TYPES = {string = true, integer = true, number = true, boolean = true}
+local TYPES = {string = true, integer = true, number = true, boolean = true, button = true}
 
 local COLUMN_FIELDS = {
     key = true, id = true, title = true, width = true, type = true, choices = true,
     required = true, min = true, max = true, minLength = true, maxLength = true,
     pattern = true, default = true, format = true, filter = true, compute = true,
-    sort = true,
+    sort = true, onClick = true, text = true
 }
 
 --- Fields of a stored column, a computed column has none of them
 local STORED_FIELDS = {
     "id", "key", "choices", "required", "min", "max", "minLength", "maxLength", "pattern", "default"
 }
+
+local BUTTON_FORBIDDEN = {"compute", "format", "sort", "filter"}
+
+function DataTableModel.buttonText(text, width)
+    if width < 3 then return text:sub(1, width) end
+    return "[" .. text:sub(1, width - 2) .. "]"
+end
 
 --- Return the column showing the key of the map
 function DataTableModel.idColumn(columns)
@@ -43,12 +50,20 @@ function DataTableModel.checkColumns(columns)
             end
         end
 
-        if column.compute ~= nil then
+        local button = column.type == "button" 
+        if column.compute ~= nil or button then
+            local kind = button and "a button column" or "a computed column"
             for _, field in ipairs(STORED_FIELDS) do
                 if column[field] ~= nil then
-                    return fail(("a computed column has no '%s'"):format(field))
+                    return fail(("%s has no '%s'"):format(kind, field))
                 end
             end
+            for _, field in ipairs(button and BUTTON_FORBIDDEN or {}) do
+                if column[field] ~= nil then
+                    return fail(("%s has no '%s'"):format(kind, field))
+                end
+            end
+            if button and column.onClick == nil then return fail("a button column needs an onClick") end
         elseif column.id then
             ids = ids + 1
             if column.key ~= nil then return fail("an id column has no key") end
@@ -65,6 +80,19 @@ function DataTableModel.checkColumns(columns)
 
         if column.type ~= nil and not TYPES[column.type] then
             return fail(("unknown type '%s'"):format(tostring(column.type)))
+        end
+
+        if column.choices ~= nil and type(column.choices) ~= "table" and type(column.choices) ~= "string" then
+            return fail("choices: list or function name expected")
+        end
+
+        if column.text ~= nil and (not button or type(column.text) ~= "string") then
+            return fail(button and "text: string expected" or "text: only for a button column")
+        end
+
+        if column.onClick ~= nil then
+            local editable = column.compute == nil and not button and (column.type ~= nil or column.choices ~= nil)
+            if editable then return fail("onClick: the column must be read-only or a button") end
         end
 
         local width = column.width

@@ -948,7 +948,7 @@ Without it, the data is a list, shown in its order.
 |`id`|`true`: the column shows the key of the map. Only one|
 |`title`|Text of the header|
 |`width`|Width of the column. Only one column can omit it, it takes the remaining room|
-|`type`|`"string"`, `"integer"`, `"number"` or `"boolean"`. Without `type` or `choices`, the column is read-only|
+|`type`|`"string"`, `"integer"`, `"number"`, `"boolean"` or `"button"`. Without `type` or `choices`, the column is read-only. See [Click on a cell](#click-on-a-cell) for `"button"`|
 |`choices`|List of the allowed values, or the name of a function returning it|
 |`required`|The value can't be empty|
 |`min`, `max`|Bounds of a number|
@@ -958,6 +958,8 @@ Without it, the data is a list, shown in its order.
 |`compute`|Name of a function returning the value of a computed column. See below|
 |`filter`|`false`: The filter ignores this column|
 |`sort`|`false`: a click on the title does not sort.Or the name of a function returning the key to sort by. See [Sort](#sort)|
+|`onClick`|Name of a function called when the user clicks the cell. Only for read-only columns, computed columns or `button` columns. See [Click on a cell](#click-on-a-cell)|
+|`text`| Text of a `button` column, its `title` by default|
 
 A `format` function receives `manager`, `element`, the value, the `id` and a copy of the row, and returns the text. It only changes the display: inputs, choices and your functions get the real value.
 
@@ -992,6 +994,31 @@ A computed column is in read-only and only accepts `title`, `width`, `type`, `fo
 
 The function is called twice per row each time the table is drawn. The table draws itself again after each change of its rows. If the value comes from somewhere else, call `element:refresh()`.
 
+### Click on a cell
+
+A column with `onClick` calls a function when the user clicks one of its cells, or presses Enter or Space on it. It work on a read-only column, on a [computed column](#computed-columns), and on a `button` column.
+
+```lua
+{id = true, title = "Item"},
+{key = "max", title = "Max", width = 5},
+{type = "button", title = "", text = "Edit", width = 6, onClick = "editItem"},
+```
+
+```lua
+manager:addFunction("editItem",function(manager, element, id, row)
+    manager:setState("editing", id)
+    manager:setState("editingRow", row)
+    manager:showPage("editItemPage")
+)
+```
+
+An `onClick` function receives `manager`, `element`, the `id` and a copy of the row. It can return `false, message` to show the message under the table, in red. Returning nothing shows nothing.
+
+A `button` column shows `[Text]` in each row, cut to the width of the column. It has no value and it only accepts `title`, `text`, `width` and `onClick`, and it is neither sorted nor searched by the filter. `onClick` is required.
+
+A column that the user can edit refuses `onClick`. Use a ``
+`button` column next to it. Tab skips the column. On a row being added, the click does nothing, the row has no id yet.
+
 ### Row actions
 
 |Field|Arguments after `manager`, `element`|
@@ -1017,7 +1044,7 @@ A new row is added once its `id` and `required` values are filled. It is discard
 |Key|Effect|
 |---|---|
 |Arrows, Page up, Page down, Home, End|Move the cursor|
-|Enter|Edit the cell, switch a boolean, open the choices, or delete the row on the **X** column|
+|Enter|Edit the cell, switch a boolean, open the choices, call the `onClick` of the column, or delete the row on the **X** column|
 |Space|Same as Enter, except on a cell that is typed|
 |Tab|While typing, apply and edit the next typed cell of the row|
 |Insert|Add a row|

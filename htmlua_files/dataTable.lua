@@ -81,6 +81,10 @@ end
 
 local function cellShown(view, cell, id)
     if not cell.column then return view.pending == id and "?" or "X" end
+    local column = cell.column
+    if column.type == "button" then
+        return Model.buttonText(column.text or column.title or "", cell.width)
+    end
     return textOf(view, cell.column, id, valueAt(view, id, cell.column))
 end
 
@@ -441,6 +445,13 @@ local function activate(view)
     if view.current == nil then return end
     local column = view.cells[view.column].column
     if not column then return delete(view) end
+    local click = view.clickers[column]
+    if click then
+        if view.current == DRAFT then return end
+        local ok, message = click(view.element, view.current, TableModel.copy(view.data[view.current]))
+        if ok == false then say(view, message or "Refused", colors.red) end
+        return
+    end
     if column.compute then return end
 
     if column.choices then
@@ -480,7 +491,7 @@ end
 local function onHeaderClick(view, x)
     for _, cell in ipairs(view.cells) do
         local column = cell.column
-        if column and column.sort ~= false and x >= cell.x and x < cell.x + cell.width then
+        if column and column.sort ~= false and column.type ~= "button" and x >= cell.x and x < cell.x + cell.width then
             local sort = view.sort
             if not sort or sort.column ~= column then
                 view.sort = {column = column}
@@ -505,7 +516,7 @@ local function newRow(view, values)
     local row = TableModel.copy(values or {})
     for _, cell in ipairs(view.cells) do
         local column = cell.column
-        if column and not column.id and not column.compute and row[column.key] == nil then
+        if column and not column.id and not column.compute and column.type ~= "button" and row[column.key] == nil then
             row[column.key] = TableModel.copy(column.default)
             if row[column.key] == nil and column.type == "boolean" then row[column.key] = false end
         end
@@ -795,6 +806,32 @@ function DataTable.setFilter(self, text)
     move(view)
 end
 
+local function isFalse(value) return value == false end
+local function isList(value) return type(value) == "table" end
+
+local FUNCTION_FIELDS = {
+    {field = "format"},
+    {field = "compute"},
+    {field = "sort", skip = isFalse},
+    {field = "onClick"},
+    {field = "choices", skip = isList},
+}
+
+local function resolveColumns(element, manager, columns, field, skip)
+    local functions = {}
+    for index, column in ipairs(columns) do
+        local value = column[field]
+        if value ~= nil and not (skip and skip(value)) then
+            local action, message = element._resolveAction(value, manager)
+            if not action then
+                return nil, ("columns: #%d: %s: %s"):format(index, field, message or "function name expected")
+            end
+            functions[column] = action
+        end
+    end
+    return functions
+end
+
 function DataTable.setup(self, templateData, manager)
     local frame = self.basaltElement
     local width, height = frame.width, frame.height
@@ -825,48 +862,11 @@ function DataTable.setup(self, templateData, manager)
     if call == nil then return nil, "data: " .. actionError end
     if not call then return nil, "data: function name expected" end
 
-    local formats = {}
-    for index, column in ipairs(columns) do
-        local format, formatError = self._resolveAction(column.format, manager)
-        if format == nil then
-            return nil, ("columns: #%d: format: %s"):format(index, formatError)
-        end
-        formats[column] = format or nil
-    end
-
-    local computes = {}
-    for index, column in ipairs(columns) do
-        if column.compute ~= nil then
-            local compute, computeError = self._resolveAction(column.compute, manager)
-            if not compute then
-                return nil, ("columns: #%d: compute: %s"):format(index, computeError or "function name expected")
-            end
-            computes[column] = compute
-        end
-    end
-
-    local sorters = {}
-    for index, column in ipairs(columns) do
-        if column.sort ~= nil and column.sort ~= false then
-            local sorter, sortError = self._resolveAction(column.sort, manager)
-            if not sorter then
-                return nil, ("columns: #%d: sort: %s"):format(index, sortError or "function name expected")
-            end
-            sorters[column] = sorter
-        end
-    end
-
-    local providers = {}
-    for index, column in ipairs(columns) do
-        if type(column.choices) == "string" then
-            local choices, choicesError = self._resolveAction(column.choices, manager)
-            if not choices then
-                return nil, ("columns: #%d: choices: %s"):format(index, choicesError or "function name expected")
-            end
-            providers[column] = choices
-        elseif column.choices ~= nil and type(column.choices) ~= "table" then
-            return nil, ("columns: #%d: choices: list or function name expected"):format(index)
-        end
+    local resolved = {}
+    for _, spec in ipairs(FUNCTION_FIELDS) do
+        local byColumn, fieldError = resolveColumns(self, manager, columns, spec.field, spec.skip)
+        if not byColumn then return nil, fieldError end
+        resolved[spec.field] = byColumn
     end
 
     local chosen = {}
@@ -901,10 +901,11 @@ function DataTable.setup(self, templateData, manager)
 
     local view = {
         element = self,
-        providers = providers,
-        formats = formats,
-        computes = computes,
-        sorters = sorters,
+        providers = resolved.choices,
+        formats = resolved.format,
+        computes = resolved.compute,
+        sorters = resolved.sort,
+        clickers = resolved.onClick,
         highlight = highlight,
         rowColors = rowColors,
         footerForeground = chosen.footerForeground,
