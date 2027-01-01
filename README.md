@@ -10,9 +10,7 @@ Your pages are described in a template, your logic is written in Lua functions, 
 
 ## Installation
 
-Copy `htmlua.lua` and the `htmlua_files` folder into the same directory.
-
-An auto-installer is planned in the futur.
+Run `wget run https://github.com/Gelodix/HTMLUA/releases/latest/download/install.lua` in the computer
 
 ## Simple example
 
